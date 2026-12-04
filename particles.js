@@ -4,6 +4,7 @@
   if (!context) return;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const hoverCapable = window.matchMedia("(any-hover: hover)");
   const interactionRadius = 126;
   let particles = [];
   let pointer = null;
@@ -52,19 +53,32 @@
       }
 
       context.beginPath();
-      context.arc(dotX, dotY, particle.size + proximity * 0.85, 0, Math.PI * 2);
+      context.arc(dotX, dotY, particle.size + proximity * 0.65, 0, Math.PI * 2);
       context.fillStyle = `rgba(255, 255, 255, ${particle.opacity + proximity * 0.38})`;
       context.fill();
     }
   }
 
   function resize() {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
+    const viewport = document.documentElement;
+    const nextWidth = viewport.clientWidth;
+    const nextHeight = viewport.clientHeight;
+    if (!nextWidth || !nextHeight) return;
+
     const density = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * density);
-    canvas.height = Math.round(height * density);
-    context.setTransform(density, 0, 0, density, 0, 0);
+    const pixelWidth = Math.round(nextWidth * density);
+    const pixelHeight = Math.round(nextHeight * density);
+    if (width === nextWidth && height === nextHeight &&
+        canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+
+    width = nextWidth;
+    height = nextHeight;
+    // Keep the displayed canvas independent of its default or restored bitmap size.
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
     context.lineWidth = 0.8;
 
     const spacing = Math.max(88, Math.sqrt(width * height / 110));
@@ -74,7 +88,7 @@
       x: (index % columns + 0.13 + Math.random() * 0.74) * width / columns,
       y: (Math.floor(index / columns) + 0.13 + Math.random() * 0.74) * height / rows,
       phase: Math.random() * Math.PI * 2,
-      size: 0.65 + Math.random() * 0.8,
+      size: 0.55 + Math.random() * 0.6,
       opacity: 0.14 + Math.random() * 0.2,
       offsetX: 0,
       offsetY: 0
@@ -91,29 +105,38 @@
     paint(now);
   }
 
+  function stopMotion() {
+    cancelAnimationFrame(frame);
+    frame = null;
+    pointer = null;
+  }
+
   function syncMotion() {
     if (document.hidden || reducedMotion.matches) {
-      cancelAnimationFrame(frame);
-      frame = null;
-      pointer = null;
+      stopMotion();
       if (!document.hidden) paint();
     } else if (frame === null) {
       frame = requestAnimationFrame(animate);
     }
   }
 
-  window.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "touch" || reducedMotion.matches) return;
+  window.addEventListener("mousemove", (event) => {
+    if (!hoverCapable.matches || reducedMotion.matches) return;
     pointer = { x: event.clientX, y: event.clientY };
   }, { passive: true });
 
-  document.documentElement.addEventListener("pointerleave", () => {
+  document.documentElement.addEventListener("mouseleave", () => {
     pointer = null;
   });
   window.addEventListener("blur", () => {
     pointer = null;
   });
   window.addEventListener("resize", resize);
+  window.addEventListener("pagehide", stopMotion);
+  window.addEventListener("pageshow", () => {
+    resize();
+    syncMotion();
+  });
   document.addEventListener("visibilitychange", syncMotion);
   reducedMotion.addEventListener("change", syncMotion);
 
