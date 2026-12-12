@@ -141,107 +141,200 @@ export function makePlayer(scene) {
   return { player, body, feet, reward };
 }
 
-function mushroom(root) {
-  cylinder(root, 0xffedc3, 0, 0.81, 0, 0.98, 1.62);
-  ball(root, 0xffe6b7, 0, 1.53, 0, 1.44, 0.29, 1.44);
-  ball(root, 0xf54f75, 0, 1.76, 0, 1.48, 0.91, 1.48);
-  for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI / 4;
-    ball(root, 0xffb5ad, Math.sin(angle) * 1.06, 2.31, Math.cos(angle) * 1.06, 0.225, 0.129, 0.225);
-  }
-  block(root, 0xbc5e53, 0, 0.59, 0.9, 0.89, 1.19, 0.25);
-  ball(root, 0xbc5e53, 0, 1.08, 0.9, 0.446, 0.39, 0.127);
+// Build raised marks in the same local coordinates as the toy they sit on.
+function line(root, color, x1, y1, x2, y2, z, width) {
+  const bar = block(root, color, (x1 + x2) / 2, (y1 + y2) / 2, z,
+    Math.hypot(x2 - x1, y2 - y1) + width * 0.5, width, width * 0.66);
+  bar.rotation.z = Math.atan2(y2 - y1, x2 - x1);
+}
+
+function check(root, x, y, z, s, color = cream) {
+  line(root, color, x - s * 0.54, y, x - s * 0.15, y - s * 0.35, z, s * 0.22);
+  line(root, color, x - s * 0.15, y - s * 0.35, x + s * 0.53, y + s * 0.39, z, s * 0.22);
+}
+
+function letter(root, x, y, z, s, color) {
+  const envelope = group(root, x, y, z);
+  envelope.scale.setScalar(s);
+  block(envelope, cream, 0, 0, 0, 1, 0.64, 0.12);
+  for (const side of [-1, 1]) line(envelope, color, 0, -0.06, 0.46 * side, 0.26, 0.068, 0.058);
+  ball(envelope, color, 0, -0.06, 0.085, 0.086, 0.086, 0.028);
+  return envelope;
+}
+
+// Keep the old model keys for saved journals.
+function taskBoard(root) {
   for (const side of [-1, 1]) {
-    ball(root, 0x69cde6, side * 0.73, 0.88, 0.63, 0.235);
-    ball(root, gold, side * 0.73, 0.88, 0.59, 0.27);
+    ball(root, 0xdb375e, side * 0.56, 0.19, 0.09, 0.32, 0.2, 0.35);
+    ball(root, 0xff7281, side * 1.12, 0.93, 0.04, 0.22, 0.27, 0.22);
   }
-  face(root, 0, 0.92, 1.043, 0.69);
-  ball(root, gold, 0.27, 0.36, 1.07, 0.07);
-  leaves(root, 2.82, 0.43);
+  block(root, 0xf94c71, 0, 1.12, 0, 2.27, 1.73, 1.22);
+  block(root, 0xfff9f0, 0, 1.12, 0.58, 2.06, 1.5, 0.32);
+  face(root, 0, 1.47, 0.749, 1.06);
+  for (const [y, w, color] of [[1.01, 1.18, 0x15c7ae], [0.64, 0.8, 0xfe6686]]) {
+    ball(root, color, -0.69, y, 0.756, 0.16, 0.16, 0.05);
+    check(root, -0.69, y, 0.812, 0.17);
+    block(root, color, -0.38 + w / 2, y, 0.75, w, 0.115, 0.066);
+  }
+  for (const [x, y, color] of [[-0.48, 2.29, 0xff456c], [0.48, 2.29, 0xff6648], [0, 3.08, 0xff496b]]) {
+    ball(root, color, x, y, 0, 0.44);
+    ball(root, 0xffbda5, x - 0.13, y + 0.25, 0.31, 0.083, 0.068, 0.06);
+  }
 }
 
 function mailbox(root) {
+  const teal = 0x007d78;
   for (const side of [-1, 1]) {
-    block(root, bark, side * 0.45, 0.44, 0, 0.24, 0.88, 0.27);
-    ball(root, 0x159e9e, side * 0.45, 0.13, 0.08, 0.26, 0.14, 0.3);
+    block(root, teal, side * 0.45, 0.44, 0, 0.24, 0.88, 0.27);
+    ball(root, teal, side * 0.45, 0.13, 0.08, 0.26, 0.14, 0.3);
   }
-  block(root, 0x21b8b2, 0, 1.32, 0, 1.84, 1.56, 1.36);
-  block(root, 0x84f0d0, 0, 2.03, 0, 2.02, 0.34, 1.55);
-  block(root, 0x365564, 0, 1.67, 0.683, 1.24, 0.178, 0.088);
-  block(root, cream, 0, 1.57, 0.78, 0.92, 0.35, 0.07).rotation.x = -0.36;
-  ball(root, berry, 0, 1.58, 0.84, 0.075);
-  face(root, 0, 1.03, 0.69);
-  cylinder(root, bark, 0.72, 2.44, -0.2, 0.056, 0.96);
-  block(root, berry, 1, 2.74, -0.2, 0.61, 0.38, 0.12);
-  ball(root, gold, 0.72, 2.98, -0.2, 0.103);
+  block(root, 0x00c8be, 0, 1.32, 0, 1.96, 1.64, 1.44);
+  block(root, 0x6bf4da, 0, 2.09, 0, 2.16, 0.28, 1.62);
+  block(root, 0x184855, 0, 1.84, 0.715, 1.43, 0.178, 0.088);
+  letter(root, 0, 1.58, 0.87, 1.08, teal).rotation.x = -0.38;
+  face(root, 0, 0.964, 0.73, 1.05);
+  // Two looping strokes form a heart over the inbox.
+  for (const side of [-1, 1]) {
+    const loop = ring(root, side > 0 ? 0x03dfcb : teal, side * 0.206, 2.69, 0.09 * side, 0.424, 0.111);
+    loop.scale.y = 1.37;
+    loop.rotation.z = -side * 0.64;
+  }
+  line(root, 0x03dfcb, 0.09, 2.68, 0.495, 2.68, 0.198, 0.135);
+  cylinder(root, teal, 0.94, 1.8, 0, 0.075, 1.86);
+  block(root, 0xff7350, 1.22, 2.59, 0, 0.63, 0.4, 0.13);
 }
 
 function parcel(root) {
-  block(root, 0xe79a4e, 0, 1.01, 0, 1.91, 1.63, 1.6);
-  block(root, 0xffc166, 0, 1.68, 0, 2.02, 0.41, 1.71);
-  block(root, cream, 0, 1.83, 0, 0.4, 0.14, 1.75);
-  block(root, cream, 0, 1.61, 0.853, 0.4, 0.48, 0.05);
-  face(root, 0, 0.98, 0.808, 1.2);
-  for (const side of [-1, 1]) {
-    ball(root, bark, side * 0.48, 0.18, 0.13, 0.3, 0.18, 0.37);
-    ball(root, 0xf9ac4a, side * 1, 0.77, 0.05, 0.21, 0.26, 0.22);
-    ring(root, 0xff7058, side * 0.225, 2.08, 0, 0.218, 0.072).scale.y = 0.78;
+  const tape = 0x048deb;
+  block(root, 0xe7a65e, 0, 1.12, 0, 2.26, 1.76, 1.84);
+  block(root, tape, 0, 1.986, 0, 0.62, 0.068, 1.85);
+  block(root, tape, 0, 1.757, 0.92, 0.62, 0.51, 0.045);
+  block(root, 0xfff8e6, -0.655, 2.01, 0.104, 0.516, 0.036, 0.832);
+  for (let i = 0; i < 8; i++) {
+    block(root, ink, -0.83 + i * 0.05, 2.032, 0.311, i % 3 ? 0.021 : 0.041, 0.012, 0.188);
   }
-  ball(root, 0xff6954, 0, 2.02, 0, 0.15);
+  for (let i = 0; i < 3; i++) {
+    block(root, 0x916654, -0.664, 2.033, -0.156 + i * 0.1, 0.354, 0.011, 0.033);
+  }
+  for (const side of [-1, 1]) {
+    ball(root, bark, side * 0.56, 0.18, 0.13, 0.3, 0.18, 0.37);
+    ball(root, 0xf9ac4a, side * 1.14, 0.82, 0.05, 0.21, 0.26, 0.22);
+    ball(root, 0x242336, side * 0.535, 1.23, 0.931, 0.096, 0.153, 0.048);
+    ball(root, cream, side * 0.535 - 0.02, 1.282, 0.978, 0.032);
+    ball(root, 0xff817d, side * 0.795, 1.063, 0.925, 0.108, 0.062, 0.021);
+  }
+  const smile = new T.Shape();
+  smile.moveTo(-0.76, 0.143);
+  smile.quadraticCurveTo(-0.15, -0.42, 0.65, 0.12);
+  smile.quadraticCurveTo(0.04, -0.13, -0.76, 0.143);
+  const arrow = new T.Shape();
+  arrow.moveTo(0.43, 0.18);
+  arrow.quadraticCurveTo(0.65, 0.28, 0.74, 0.19);
+  arrow.quadraticCurveTo(0.77, 0.075, 0.61, -0.06);
+  arrow.lineTo(0.66, 0.15);
+  arrow.closePath();
+  for (const path of [smile, arrow]) {
+    const mark = new T.ExtrudeGeometry(path, { depth: 0.032, bevelThickness: 0.009, bevelSize: 0.012, bevelSegments: 2 });
+    shape(root, mark, 0x222334, 0, 0.738, 0.925, 1, 1, 1);
+  }
+}
+
+// Print both sides of the tape at texture resolution independent of screen DPI.
+function printTape(root) {
+  const map = texture(256, c => {
+    c.fillStyle = "white";
+    c.font = "bold 82px Arial, sans-serif";
+    c.textAlign = "center";
+    c.fillText("prime", 128, 130);
+    c.beginPath();
+    c.moveTo(50, 156);
+    c.quadraticCurveTo(126, 222, 211, 149);
+    c.quadraticCurveTo(130, 184, 50, 156);
+    c.fill();
+  });
+  const material = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  for (const z of [-0.56, 0, 0.56, 0.949]) {
+    const stamp = new T.Mesh(new T.PlaneGeometry(0.58, 0.51), material);
+    if (z < 0.94) {
+      stamp.rotation.x = -Math.PI / 2;
+      stamp.position.set(0, 2.026, z);
+    } else stamp.position.set(0, 1.76, z);
+    root.add(stamp);
+  }
 }
 
 function robot(root) {
-  ball(root, 0xae8aff, 0, 0.69, 0, 0.72, 0.65, 0.66);
-  block(root, 0xeadbff, 0, 1.51, 0, 1.88, 1.25, 1.43);
-  block(root, 0x564584, 0, 1.54, 0.67, 1.52, 0.89, 0.25);
+  block(root, 0x6551c0, 0, 0.69, 0, 1.23, 0.93, 0.91);
+  block(root, 0xe8eeff, 0, 1.63, 0, 2.06, 1.62, 1.29);
+  block(root, 0x344475, 0, 1.47, 0.64, 1.87, 1.04, 0.18);
   for (const side of [-1, 1]) {
-    ball(root, 0x7cf6f2, side * 0.304, 1.56, 0.82, 0.095, 0.16, 0.042);
-    ball(root, 0x9962ea, side * 0.97, 1.45, 0, 0.246, 0.42, 0.41);
-    ball(root, 0x9578e2, side * 0.43, 0.165, 0.08, 0.31, 0.17, 0.35);
+    ball(root, 0x7cf6f2, side * 0.29, 1.51, 0.74, 0.097, 0.164, 0.049);
+    ball(root, 0x7963de, side * 1.045, 1.51, 0, 0.24, 0.4, 0.41);
+    ball(root, 0x7963de, side * 0.43, 0.165, 0.08, 0.31, 0.17, 0.35);
   }
-  cylinder(root, ink, 0, 2.32, 0, 0.05, 0.47);
-  ball(root, 0xff87af, 0, 2.6, 0, 0.189);
-  badge(root, 0, 0.58, 0.67, 0.2);
+  [0xff657c, gold, 0x0cb9bc].forEach((color, i) => ball(root, color, -0.724 + i * 0.207, 2.184, 0.659, 0.076));
+  block(root, 0x9da2cd, 0.39, 2.184, 0.65, 0.87, 0.1, 0.05);
+  const icon = group(root, 0, 2.91, 0);
+  cylinder(icon, 0x3a61e9, 0, 0, 0, 0.57, 0.18).rotation.x = Math.PI / 2;
+  ring(icon, cream, 0, 0, 0.092, 0.51, 0.04);
+  ball(icon, cream, 0, 0.263, 0.11, 0.098);
+  line(icon, cream, 0, 0.12, 0, -0.104, 0.13, 0.113);
+  for (const side of [-1,1]) {
+    line(icon, cream, 0, 0.085, 0.33 * side, 0.15, 0.13, 0.087);
+    line(icon, cream, 0, -0.035, 0.188 * side, -0.33, 0.13, 0.088);
+  }
+  check(root, 0, 0.56, 0.475, 0.34, 0x6dffe3);
 }
 
 function school(root) {
-  block(root, 0xfba479, 0, 0.77, 0, 2.53, 1.53, 1.5);
-  block(root, 0x587cd2, 0, 1.55, 0, 2.85, 0.31, 1.86);
+  const black = 0x29243b;
+  block(root, 0xffbd16, 0, 0.88, 0, 2.62, 1.76, 1.58);
+  block(root, black, 0, 1.72, 0, 2.81, 0.24, 1.73);
   for (const side of [-1, 1]) {
-    block(root, cream, side * 0.86, 0.91, 0.756, 0.42, 0.62, 0.092);
-    block(root, 0x539bbd, side * 0.86, 0.91, 0.811, 0.31, 0.49, 0.04);
+    block(root, cream, side * 0.904, 0.91, 0.795, 0.457, 0.81, 0.105);
+    block(root, 0x42729d, side * 0.904, 0.91, 0.862, 0.34, 0.68, 0.051);
+    block(root, cream, side * 0.904, 0.91, 0.891, 0.35, 0.055, 0.04);
   }
-  block(root, 0xffd160, 0, 1.16, 0.32, 1.09, 2.3, 1.18);
-  block(root, 0x975040, 0, 0.49, 0.935, 0.52, 0.98, 0.075);
-  ball(root, cream, 0, 1.63, 0.933, 0.42, 0.42, 0.08);
-  face(root, 0, 1.66, 1.022, 0.61);
-  block(root, 0x4562a8, 0, 2.39, 0.32, 1.45, 0.24, 1.46);
-  shape(root, new T.CylinderGeometry(0.11, 0.9, 0.8, 4), 0x6288de, 0, 2.88, 0.32, 1, 1, 1).rotation.y = Math.PI / 4;
-  ball(root, gold, 0, 3.34, 0.32, 0.14);
+  block(root, 0xffdc55, 0, 1.36, 0.253, 1.19, 2.72, 1.42);
+  block(root, 0xfff3ce, 0, 0.52, 0.976, 0.68, 1.04, 0.075);
+  face(root, 0, 0.68, 1.02, 0.56);
+  block(root, black, 0, 1.769, 0.96, 0.938, 1.01, 0.1);
+  for (let i = 0; i < 4; i++) {
+    line(root, 0xffd326, -0.355 + i * 0.1775, 2 - i % 2 * 0.48,
+      -0.355 + (i + 1) * 0.1775, 2 - (i + 1) % 2 * 0.48, 1.032, 0.093);
+  }
+  cylinder(root, black, 0, 2.647, 0.22, 0.85, 0.42);
+  block(root, black, 0, 2.932, 0.22, 1.99, 0.196, 1.99).rotation.y = Math.PI / 4;
+  ball(root, gold, 0, 3.046, 0.22, 0.123, 0.08, 0.123);
+  block(root, gold, 0.624, 3.037, 0.22, 1.25, 0.048, 0.075);
+  cylinder(root, gold, 1.237, 2.737, 0.228, 0.044, 0.625);
+  ball(root, gold, 1.237, 2.367, 0.228, 0.106, 0.217, 0.106);
 }
 
 function camera(root) {
   for (const side of [-1, 1]) {
-    block(root, bark, side * 0.46, 0.5, 0, 0.163, 1, 0.23).rotation.z = side * 0.45;
-    ball(root, 0xdd6b54, side * 0.69, 0.11, 0, 0.226, 0.11, 0.27);
+    block(root, 0x2d5f8e, side * 0.46, 0.5, 0, 0.163, 1, 0.23).rotation.z = side * 0.45;
+    block(root, 0xf34654, side * 0.66, 0.128, 0.08, 0.303, 0.16, 1.99);
+    ball(root, 0xf34654, side * 0.66, 0.217, 1.03, 0.152, 0.107, 0.29).rotation.x = -0.57;
   }
-  block(root, 0xff8861, 0, 1.49, 0, 2.08, 1.42, 1.19);
-  block(root, 0xffeda9, 0, 1.9, 0, 2.11, 0.59, 1.24);
-  block(root, 0xffe991, 0, 2.28, 0, 0.81, 0.43, 0.81);
-  cylinder(root, 0xe35556, 0.7, 2.26, 0, 0.17, 0.16);
-  ring(root, 0x563c70, 0, 1.48, 0.654, 0.53, 0.137);
-  ball(root, 0x29649c, 0, 1.48, 0.696, 0.48, 0.48, 0.18);
-  ball(root, 0x8eecf4, -0.14, 1.64, 0.866, 0.115, 0.12, 0.04);
-  ball(root, cream, 0.11, 1.4, 0.878, 0.051);
-  ball(root, 0x593850, -0.75, 1.97, 0.62, 0.085);
+  block(root, 0x1476aa, 0, 1.4, 0, 2.014, 1.44, 1.27);
+  block(root, 0xd9faff, 0, 1.94, 0, 2.09, 0.54, 1.31);
+  ball(root, 0xffffff, 0.014, 2.193, -0.013, 1.034, 0.213, 0.671);
+  ring(root, 0x1e3657, 0, 1.456, 0.714, 0.548, 0.147);
+  ball(root, 0x277dc6, 0, 1.456, 0.736, 0.48, 0.48, 0.184);
+  ball(root, 0x8eecf4, -0.14, 1.623, 0.911, 0.115, 0.12, 0.04);
+  ball(root, cream, 0.11, 1.355, 0.913, 0.051);
+  block(root, 0x232c49, -0.757, 2.426, 0.542, 0.64, 1.176, 0.487);
+  for (const y of [2.19, 2.69]) ball(root, 0x19233a, -0.757, y, 0.794, 0.235, 0.235, 0.104);
 }
 
 export function makeStation(scene, stop) {
   const root = group(scene, stop.x, 0, stop.z);
-  root.rotation.y = -stop.x * 0.075;
-  const build = { mushroom, mailbox, parcel, robot, school, camera };
+  root.rotation.y = -stop.x * 0.059;
+  const build = { mushroom: taskBoard, mailbox, parcel, robot, school, camera };
   build[stop.model](root);
   batch(root);
+  if (stop.model === "parcel") printTape(root);
   return root;
 }
 
@@ -462,4 +555,177 @@ export function makeIsland(scene, stops, obstacles) {
   }
   batch(scenery);
   return foam;
+}
+
+// Each station owns one reusable set of props. They stay outside the station
+// hit boxes, so a flying letter or coin can't intercept a click on the ground.
+function coin(parent) {
+  const token = group(parent);
+  cylinder(token, 0xff9e0e, 0, 0, 0, 0.286, 0.10).rotation.x = Math.PI / 2;
+  cylinder(token, 0xffdd32, 0, 0, 0, 0.241, 0.116).rotation.x = Math.PI / 2;
+  ring(token, 0xffed6b, 0, 0, 0.04, 0.26, 0.026);
+  const dollar = new T.Shape();
+  dollar.moveTo(0.096, 0.086);
+  dollar.bezierCurveTo(-0.115, 0.2, -0.16, 0.016, 0, 0);
+  dollar.bezierCurveTo(0.16, -0.016, 0.115, -0.2, -0.096, -0.086);
+  dollar.lineTo(-0.085, -0.049);
+  dollar.bezierCurveTo(0.085, -0.13, 0.095, -0.045, 0, -0.028);
+  dollar.bezierCurveTo(-0.21, 0, -0.16, 0.23, 0.104, 0.126);
+  dollar.closePath();
+  const mark = new T.ExtrudeGeometry(dollar, { depth: 0.012, bevelEnabled: false });
+  for (const side of [-1, 1]) {
+    shape(token, mark, 0xc96806, 0, 0, 0.062 * side, 1, 1, 1).rotation.y = side < 0 ? Math.PI : 0;
+    block(token, 0xc96806, 0, 0, 0.069 * side, 0.037, 0.35, 0.015);
+  }
+  batch(token);
+  return token;
+}
+
+function lock(parent) {
+  const padlock = group(parent);
+  ring(padlock, 0x364673, 0, 0.148, 0, 0.174, 0.057);
+  block(padlock, 0xffc614, 0, -0.093, 0, 0.54, 0.438, 0.22);
+  ball(padlock, ink, 0, -0.05, 0.12, 0.062);
+  block(padlock, ink, 0, -0.126, 0.128, 0.057, 0.125, 0.03);
+  batch(padlock);
+  return padlock;
+}
+
+function tick(parent, color) {
+  const disc = group(parent);
+  cylinder(disc, color, 0, 0, 0, 0.364, 0.118).rotation.x = Math.PI / 2;
+  check(disc, 0, 0, 0.073, 0.4);
+  batch(disc);
+  return disc;
+}
+
+function bit(parent, index) {
+  const digit = group(parent);
+  const color = index % 2 ? 0xffc51d : 0xffffff;
+  if (index % 2) {
+    block(digit, color, 0, 0, 0, 0.126, 0.59, 0.121);
+    line(digit, color, -0.139, 0.133, 0, 0.223, 0, 0.106);
+    block(digit, color, 0, -0.239, 0, 0.34, 0.107, 0.121);
+  } else {
+    ring(digit, color, 0, 0, 0, 0.169, 0.063).scale.y = 1.39;
+  }
+  batch(digit);
+  return digit;
+}
+
+function makeEffect(station, model) {
+  const root = new T.Group();
+  const icons = [];
+  const extras = [];
+  const count = { mushroom: 4, mailbox: 5, parcel: 11, robot: 3, school: 10, camera: 3 }[model];
+  const colors = [0x00ba93, 0xff4567, 0x7768ed, 0xff812e];
+  let scan, red, green;
+  if (model === "camera") {
+    red = ball(station, 0xff292f, -0.757, 2.69, 0.864, 0.192, 0.192, 0.092);
+    green = ball(station, 0x087d6c, -0.757, 2.19, 0.864, 0.192, 0.192, 0.092);
+  }
+  if (model === "robot") {
+    scan = group(root);
+    block(scan, 0x00ffd3, 0, 0, 0, 2.76, 0.09, 0.12);
+    for (const side of [-1, 1]) ball(scan, 0xecffff, side * 1.36, 0, 0, 0.12);
+    batch(scan);
+  }
+  for (let i = 0; i < count; i++) {
+    let prop;
+    if (model === "parcel") {
+      prop = i ? icons[0].clone() : coin(root);
+      if (i) root.add(prop);
+    } else if (model === "school") prop = bit(root, i);
+    else if (model === "mushroom" || model === "robot") {
+      prop = tick(root, model === "robot" ? 0x00c6a0 : colors[i]);
+    } else if (model === "mailbox" && i % 2 === 1) prop = lock(root);
+    else {
+      prop = letter(root, 0, 0, 0, 1, model === "mailbox" ? 0x078888 : 0x2677dc);
+      batch(prop);
+    }
+    icons.push(prop);
+  }
+  for (let i = 0; i < 16; i++) {
+    let piece;
+    if (model === "camera") piece = ball(root, 0xffffff, 0, 0, 0, 0.087);
+    else if (model === "parcel" || model === "school") {
+      piece = group(root);
+      ball(piece, 0xffffae, 0, 0, 0, 0.045, 0.171, 0.044);
+      ball(piece, 0xfff9af, 0, 0, 0, 0.139, 0.044, 0.042);
+    } else piece = block(root, colors[i % 4], 0, 0, 0, 0.104, 0.21, 0.068);
+    extras.push(piece);
+  }
+  root.traverse(child => { child.castShadow = child.receiveShadow = false; });
+  root.visible = false;
+  const clamp = n => Math.max(0, Math.min(1, n));
+  const pulse = t => clamp(t * 8) * clamp((1 - t) * 5);
+  function update(t) {
+    root.visible = t >= 0 && t < 1;
+    if (green) {
+      const clear = t > 0.18 && t < 0.97;
+      green.material.color.set(clear ? 0x31ff83 : 0x087d6c);
+      green.material.emissive.set(clear ? 0x00c43a : 0x000000);
+      red.material.color.set(clear ? 0x6c2335 : 0xff292f);
+    }
+    if (!root.visible) return;
+    if (scan) {
+      scan.position.set(0, 0.39 + 2.38 * Math.sin(Math.PI * clamp(t * 1.32)), 0.97);
+      scan.rotation.y = station.rotation.y;
+      scan.scale.setScalar(pulse(t));
+    }
+    icons.forEach((item, i) => {
+      const lane = 2 * i / (count - 1) - 1;
+      const side = i % 2 ? -1 : 1;
+      let u = clamp((t - i / count * 0.24) / 0.76);
+      let scale = pulse(u);
+      item.rotation.set(-0.42, 0, 0);
+      if (model === "parcel") {
+        const angle = i * 2.4;
+        const spread = 0.23 + u * 2.61;
+        item.position.set(Math.cos(angle) * spread, 2.03 + u * (8.6 + i % 3 * 1.23) - 10.45 * u * u,
+          Math.sin(angle) * spread * 0.66 + 0.32);
+        item.rotation.y = u * Math.PI * 4 + i;
+        item.rotation.z = Math.sin(angle) * 0.23;
+        scale *= 1.15;
+      } else if (model === "mailbox" || model === "camera") {
+        item.position.set(side * (0.21 + u * 2.19), 1.54 + u * 2.56 + 0.79 * Math.sin(u * Math.PI * 1.35 + i * 0.7),
+          1.14 + 0.54 * Math.sin(Math.PI * u * 2 + i));
+        item.rotation.z = side * (0.22 + 0.24 * Math.cos(u * 7));
+        item.rotation.y = Math.sin(5 * u + i) * 0.56;
+        scale *= model === "mailbox" && i % 2 ? 1.24 : 0.91;
+      } else if (model === "school") {
+        const a = t * Math.PI * 2 + i * Math.PI * 2 / count;
+        item.position.set(Math.cos(a) * 2.02, 2.5 + Math.sin(a * 2) * 0.54 + t * 1.32, 1.45 * Math.sin(a));
+        scale = pulse(t);
+      } else if (model === "robot") {
+        u = clamp((t - 0.17 - i * 0.12) / 0.58);
+        item.position.set(lane * 1.48, 1.76 + u * 2.44 + Math.cos(lane * 2) * 0.38, 1.05);
+        scale = pulse(u) * 1.16;
+      } else {
+        item.position.set(lane * 1.93, 1.63 + 2.62 * u + Math.sin(u * Math.PI), 1.1);
+        item.rotation.z = -0.25 * lane;
+        scale *= 1.12;
+      }
+      item.visible = scale > 0;
+      if (item.visible) item.scale.setScalar(scale);
+    });
+    extras.forEach((piece, i) => {
+      const angle = i * 2.4;
+      const u = clamp((t - (i % 5) * 0.047) / 0.81);
+      const r = 0.91 + u * 1.7;
+      piece.position.set(Math.sin(angle) * r, 1.98 + (6.9 + i % 4) * u - 9.1 * u * u, Math.cos(angle) * r);
+      if (model === "camera") piece.position.y = 4.1 - u * 3.85;
+      piece.rotation.z = angle + u * 4.6;
+      piece.visible = u > 0 && u < 1;
+      if (piece.isGroup) piece.scale.setScalar(pulse(u) * (0.83 + Math.sin(u * 23 + i) * 0.44));
+    });
+  }
+  return {root, update};
+}
+
+export function reactions(scene, stop) {
+  const effect = makeEffect(stop.root, stop.model);
+  effect.root.position.set(stop.x, 0, stop.z);
+  scene.add(effect.root);
+  return effect.update;
 }

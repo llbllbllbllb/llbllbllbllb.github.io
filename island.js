@@ -1,42 +1,42 @@
 import * as T from "./assets/three-r170.js";
-import { makeIsland, makePlayer, makeStation, shadow } from "./scenery.js";
+import { makeIsland, makePlayer, makeStation, shadow, reactions } from "./scenery.js?v=2";
 
 const stops = [
   {
     name: "Asana", role: "Software Developer", dates: "Nov 2024 – Present",
     location: "Vancouver, BC · Permanent full-time", model: "mushroom",
     story: "I joined Asana in Vancouver in November 2024. I’ve worked on the Domain Deployment team.",
-    x: -3.55, z: -5.24, r: 1.51, height: 3.42
+    x: -3.55, z: -5.24, r: 1.51, height: 3.89
   },
   {
     name: "GoDaddy", role: "Software Development Engineer III", dates: "Aug 2022 – Nov 2024",
     location: "Permanent full-time", model: "mailbox",
     story: "I built serverless email forwarding and SSL certificate services on AWS and improved CI/CD with self-hosted GitHub Actions runners.",
-    x: 3.62, z: -5.21, r: 1.47, height: 3.25
+    x: 3.62, z: -5.21, r: 1.47, height: 3.61
   },
   {
     name: "Amazon", role: "Software Development Engineer", dates: "Aug 2021 – Aug 2022",
     location: "Vancouver, BC", model: "parcel",
     story: "I built features for the Tax Testing Platform using Java and AWS. I also cut an internal page’s load time from 15 to 7 seconds.",
-    x: 6.74, z: -0.81, r: 1.57, height: 2.83
+    x: 6.74, z: -1.28, r: 1.57, height: 2.84
   },
   {
     name: "eSSENTIAL Accessibility", short: "eSSENTIAL", role: "Full Stack Developer",
     dates: "Oct 2020 – Jul 2021", location: "Toronto, ON", model: "robot",
     story: "I built Angular and Node.js features for a web accessibility platform and integrated automated accessibility testing.",
-    x: 4.93, z: 4.01, r: 1.44, height: 3.08, front: true
+    x: 3.72, z: 4.58, r: 1.44, height: 3.89, front: true
   },
   {
     name: "University of Waterloo", short: "Waterloo", role: "Graduate Student",
     dates: "Sep 2019 – Dec 2020", location: "Waterloo, ON", model: "school",
     story: "I earned my Master of Engineering in Electrical and Computer Engineering at the University of Waterloo. My studies included databases, pattern recognition and algorithms.",
-    x: -4.98, z: 4.25, r: 1.69, height: 3.91, front: true
+    x: -3.8, z: 4.39, r: 1.69, height: 3.91, front: true
   },
   {
     name: "Vision Spatial Technologies", short: "Vision Spatial", role: "Full Stack Developer",
     dates: "May 2020 – Sep 2020", location: "Kitchener, ON", model: "camera",
     story: "I built React pages and set up email delivery using Amazon SES, Python and HTML templates.",
-    x: -6.8, z: -0.93, r: 1.48, height: 2.89
+    x: -6.8, z: -1.36, r: 1.48, height: 3.41
   }
 ];
 
@@ -64,6 +64,16 @@ let audible = false;
 let route = [];
 let destination = null;
 let nearest = null;
+let focus = 0;
+const reactionDuration = 2.05;
+
+function greet(stop) {
+  if (reduce.matches) return;
+  stop.age = 0;
+  stop.armed = false;
+  if (stop.model === "parcel") chime([880, 1175, 1568, 1319, 1760]);
+  else chime([587, 784]);
+}
 let playing = false;
 let celebrate = 0;
 let toastTimer;
@@ -157,9 +167,15 @@ function read(stop, inWorld = false) {
     ${earned ? '<p class="earned">' + star + message + '</p>' : ''}
     <div class="actions">
       <button id="back">Journal</button>
+      ${inWorld && !reduce.matches ? '<button id="replay">Replay ↻</button>' : ''}
       <button id="continue" class="primary">${inWorld ? "Keep exploring" : playing ? "Walk here" : "All stories"}</button>
     </div>`);
   find("#back").onclick = journal;
+  const replay = find("#replay");
+  if (replay) replay.onclick = () => {
+    panel.close();
+    greet(stop);
+  };
   find("#continue").onclick = () => {
     if (!playing) return journal();
     panel.close();
@@ -188,7 +204,7 @@ function journal() {
 function instructions() {
   show("How to play", `
     <p>Meet all six islanders to collect a star for each chapter of Libang’s career and studies.</p>
-    <p>Click or tap the ground to walk. Select a name or a character to walk over and hear its story.</p>
+    <p>Click or tap the ground to walk. Each islander has a surprise when you approach. Select a name or a character to walk over and read its story.</p>
     <p>Use WASD, the arrow keys or the joystick to move. Jump with Space or the jump button. Press E or tap Talk when you’re close.</p>
     <p>Open the journal to browse every story. Stars are saved in this browser.</p>
     <div class="actions"><button class="primary" id="return">Explore</button></div>`);
@@ -270,6 +286,7 @@ const camera = new T.PerspectiveCamera(40, 1, 0.15, 98);
 const ray = new T.Raycaster();
 const ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
 const aim = new T.Vector3(0, 1.16, 0.5);
+const framing = new T.Vector3();
 let renderer, player, body, feet, shade, foam, reward;
 let stride = 0;
 let elapsed = 0;
@@ -280,7 +297,11 @@ let frame;
 
 function visit(stop) {
   stopWalking();
-  if (distanceTo(stop) < stop.r + 0.92) return read(stop, true);
+  if (distanceTo(stop) < stop.r + 0.92) {
+    if (stop.age >= reactionDuration) greet(stop);
+    destination = stop;
+    return;
+  }
   destination = stop;
   route = plan(player.position, stop);
   chime([520]);
@@ -391,6 +412,13 @@ function walk(dt) {
   body.position.y = walking ? Math.abs(Math.sin(stride)) * 0.1 : reduce.matches ? 0 : Math.sin(elapsed * 3) * 0.025;
   shade.position.set(pos.x, 0.02, pos.z);
   shade.scale.setScalar(1 - pos.y * 0.17);
+  // Only fire once per approach. A wider exit radius keeps the reaction
+  // from restarting when the player hovers on a boundary.
+  for (const stop of stops) {
+    const gap = distanceTo(stop) - stop.r;
+    if (gap > 2.12) stop.armed = true;
+    if (gap < 1.42 && stop.armed && !destination) greet(stop);
+  }
   const close = stops.find(stop => distanceTo(stop) < stop.r + 1.16);
   if (nearest !== close) {
     nearest = close;
@@ -399,8 +427,12 @@ function walk(dt) {
   }
   if (destination && !route.length) {
     const arrived = destination;
-    destination = null;
     player.rotation.y = Math.atan2(arrived.x - pos.x, arrived.z - pos.z);
+    if (arrived.armed && distanceTo(arrived) < arrived.r + 1.16) greet(arrived);
+    // Give the animation time to land before the story covers the scene.
+    // Walking away cancels the pending conversation, and Talk skips the wait.
+    if (!reduce.matches && arrived.age < 1.78) return;
+    destination = null;
     if (distanceTo(arrived) < arrived.r + 1.16) read(arrived, true);
   }
 }
@@ -412,9 +444,18 @@ function updateView(dt) {
   const ease = reduce.matches ? 1 : 1 - Math.exp(-dt * 6);
   aim.x += (pos.x * follow - aim.x) * ease;
   aim.z += (pos.z * follow - 0.56 - aim.z) * ease;
-  const distance = portrait ? 19.5 : 20.1;
-  camera.position.set(aim.x, aim.y + distance * 0.56, aim.z + distance * 0.8285);
-  camera.lookAt(aim);
+  const featured = nearest && nearest.age < reactionDuration ? nearest : null;
+  const intensity = featured && !reduce.matches ? Math.min(1, (reactionDuration - featured.age) / 0.54) : 0;
+  focus += (intensity - focus) * ease;
+  const distance = (portrait ? 19.5 : 20.1) - focus * (portrait ? 3.6 : 6.45);
+  const offset = new T.Vector3();
+  if (featured) {
+    offset.set((pos.x + featured.x * 2) / 3 - aim.x, 0.57, (pos.z + featured.z * 2) / 3 - aim.z);
+  }
+  framing.lerp(offset, ease);
+  const center = aim.clone().addScaledVector(framing, focus);
+  camera.position.set(center.x, center.y + distance * 0.56, center.z + distance * 0.8285);
+  camera.lookAt(center);
   camera.updateMatrixWorld();
   const placed = [];
   const hero = new T.Vector3(pos.x, pos.y + 1, pos.z).project(camera);
@@ -425,19 +466,25 @@ function updateView(dt) {
   for (const stop of stops) {
     const p = new T.Vector3(stop.x, stop.height, stop.z).project(camera);
     const base = new T.Vector3(stop.x, 0, stop.z + stop.r * 0.87).project(camera);
-    const lowerY = (1 - base.y) * height / 2 + 13;
-    const below = stop.front && lowerY < height - 56;
     const x = (p.x + 1) * width / 2;
-    const y = below ? lowerY + 30 : (1 - p.y) * height / 2;
     const button = stop.marker;
     const half = stop.halfWidth;
-    const left = Math.max(half + 6, Math.min(width - half - 6, x));
+    let left = Math.max(half + 6, Math.min(width - half - 6, x));
+    const lowerY = (1 - base.y) * height / 2 + 32;
+    const overlapsTips = !touch && height > 510 && Math.abs(left - width / 2) < half + 234 && lowerY > height - 77;
+    const overlapsTalk = nearest && Math.abs(left - width / 2) < half + 115 && Math.abs(lowerY - 15 - talkY) < 50;
+    const below = stop.front && lowerY < height - 24 && !overlapsTips && !overlapsTalk;
+    const y = below ? lowerY : (1 - p.y) * height / 2;
+    if (stop.front && !below && !portrait) {
+      left = Math.max(half + 6, Math.min(width - half - 6, x - Math.sign(stop.x) * unit * 1.58));
+    }
     const topLimit = width < 701 ? 95 : 133;
     const behindHud = y < topLimit && (x < 245 || x > width - 200);
     const collision = placed.some(other => Math.abs(other.x - left) < other.half + half + 5 && Math.abs(other.y - y) < 35);
     const coversPlayer = Math.abs(heroX - left) < half + unit * 0.65 && Math.abs(heroY - y + 15) < 22 + unit;
     const coversTalk = nearest && Math.abs(left - width / 2) < half + 115 && Math.abs(y - 15 - talkY) < 50;
-    button.hidden = behindHud || collision || coversPlayer || coversTalk || y < 36 || y > height - 22 || x < -14 || x > width + 14;
+    const inBurst = featured && Math.abs(x - width / 2) < unit * 3.45 + half && Math.abs(y - height / 2) < unit * 3.5;
+    button.hidden = inBurst || behindHud || collision || coversPlayer || coversTalk || y < 36 || y > height - 22 || x < -14 || x > width + 14;
     if (button.hidden) continue;
     placed.push({ x: left, y, half });
     button.style.transform = `translate(${Math.round(left)}px,${Math.round(y)}px)`;
@@ -460,6 +507,15 @@ function render(now) {
   if (reward.visible) {
     reward.position.y = reduce.matches ? 2.4 : 2.4 + Math.sin(elapsed * 3.5) * 0.1;
     reward.rotation.y = -player.rotation.y + (reduce.matches ? 0 : elapsed * 1.8);
+  }
+  for (const stop of stops) {
+    if (stop.age >= reactionDuration) continue;
+    stop.age = reduce.matches ? reactionDuration : Math.min(reactionDuration, stop.age + dt);
+    const t = stop.age / reactionDuration;
+    stop.animate(t);
+    const spring = Math.sin(t * Math.PI * 6) * Math.exp(-5 * t);
+    stop.root.scale.set(1 - 0.095 * spring, 1 + 0.18 * spring, 1 - 0.095 * spring);
+    stop.root.rotation.z = Math.sin(t * Math.PI * 4) * (1 - t) * 0.075;
   }
   if (!reduce.matches) {
     foam.scale.setScalar(1 + Math.sin(elapsed * 1.8) * 0.011);
@@ -499,6 +555,9 @@ function start() {
   shade = shadow(scene, 0, 0, 0.83);
   for (const stop of stops) {
     stop.root = makeStation(scene, stop);
+    stop.age = reactionDuration;
+    stop.armed = true;
+    stop.animate = reactions(scene, stop);
     shadow(scene, stop.x, stop.z, stop.r * 1.3);
     const button = document.createElement("button");
     button.className = "bubble marker";
