@@ -1,7 +1,7 @@
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
 import { makePlayer, reactions } from "./scenery.js?v=3";
-import { address, building, landscape, trail, grade, start, end } from "./village.js?v=4";
+import { address, building, landscape, trail, grade, start, end } from "./village.js?v=5";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -430,16 +430,21 @@ function updateView(dt) {
   zoom += (Number(overview) - zoom) * ease;
   const pos = player.position;
   const side = Math.cos((pi * Math.max(0, u)) / 12);
+  const entryView = portrait ? 1 - T.MathUtils.smoothstep(u, -6, 0) : 0;
   const center = new T.Vector3(
-    pos.x * (portrait ? 0.61 : 0.44) - side * (portrait ? 3.68 : 1.03),
-    grade(u) + (portrait ? 2.82 : 3.38),
-    -u - (portrait ? 4.13 : 3.9),
+    pos.x * (portrait ? 0.61 : 0.44) - side * (portrait ? 3.68 - 2.53 * entryView : 1.03),
+    grade(u) + (portrait ? 2.82 + 1.58 * entryView : 3.38),
+    -u - (portrait ? 4.13 + 1.89 * entryView : 3.9),
   );
   center.lerp(new T.Vector3(0, 8, -29), zoom);
   aim.lerp(center, ease);
   const mapDist = 46 / Math.tan((camera.fov * pi) / 360);
-  distance = T.MathUtils.lerp(portrait ? Math.min(40, Math.max(34.7, 16.35 / camera.aspect)) : 20.45, mapDist, zoom);
-  const angle = T.MathUtils.lerp(portrait ? 0.371 : 0.262, 1.047, zoom);
+  distance = T.MathUtils.lerp(
+    portrait ? Math.min(40.5, Math.max(34.7, (16.35 + 1.93 * entryView) / camera.aspect)) : 20.45,
+    mapDist,
+    zoom,
+  );
+  const angle = T.MathUtils.lerp(portrait ? 0.371 + 0.045 * entryView : 0.262, 1.047, zoom);
   camera.position.set(aim.x, aim.y + distance * Math.sin(angle), aim.z + distance * Math.cos(angle));
   camera.lookAt(aim);
   camera.updateMatrixWorld();
@@ -448,18 +453,33 @@ function updateView(dt) {
   land.backdrop(zoom);
 
   const placed = [];
+  // Keep dates off the player's ears and feet as the camera turns.
+  const head = new T.Vector3(pos.x, pos.y + 2.28, pos.z).project(camera);
+  const feet = pos.clone().project(camera);
+  const px = (head.x + 1) * width * 0.5,
+    top = (1 - head.y) * height * 0.5,
+    bottom = (1 - feet.y) * height * 0.5;
+  const radius = (bottom - top) * 0.375 + 6;
   document.body.classList.toggle("map", zoom > 0.55);
   for (const s of stops) {
     const loc = new T.Vector3(s.x, s.y + 0.48, s.z + 4.317).project(camera);
     // Keep the campus noticeboard clear and anchor the date next to the steps.
     const campus = s.model === "school" ? 1 - zoom : 0;
-    const x = (loc.x + 1) * width * 0.5 + campus * (portrait ? 92 : 84);
-    const schoolOffset = campus * (portrait ? 0.023 : 0.047) * height;
+    const x = (loc.x + 1) * width * 0.5 + campus * (portrait ? 20 : 84);
+    const schoolOffset = campus * (portrait ? 0.052 : 0.047) * height;
     const clearance = s.model === "mailbox" || s.model === "parcel" ? 44 : s.model === "robot" ? 23 : 0;
     const y = (1 - loc.y) * height * 0.5 + 31 + schoolOffset + clearance * (1 - zoom) * Math.min(1, height / 750);
     const button = s.marker;
     const half = s.halfWidth + (seen.has(s.model) ? 9 : 0);
-    const left = T.MathUtils.clamp(x + zoom * s.side * (portrait ? 34 : 101), half + 6, width - half - 6);
+    let left = T.MathUtils.clamp(x + zoom * s.side * (portrait ? 34 : 101), half + 6, width - half - 6);
+    if (zoom < 0.45 && y > top && y - 36 < bottom && Math.abs(px - left) < radius + half) {
+      const free = px + Math.sign(left - px || s.side) * (radius + half);
+      left = T.MathUtils.clamp(free, half + 6, width - half - 6);
+      if (Math.abs(px - left) < radius + half - 1) {
+        button.hidden = true;
+        continue;
+      }
+    }
     const clipped = x < -100 || x > width + 100 || y < 70 || y > height - 39 || loc.z > 1 || loc.z < 0;
     const overlaps = placed.some((e) => Math.abs(e.x - left) < e.half + half && Math.abs(e.y - y) < 37);
     const hud = zoom < 0.6 && y < 123 && (left - half < 240 || left + half > width - 256);

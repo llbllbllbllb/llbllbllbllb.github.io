@@ -1,3 +1,4 @@
+import { outlines } from "./assets/lettering.js?v=5";
 import * as T from "./assets/three-r170.js?v=3";
 
 // Longitudinal coordinate u increases uphill. Each building sits on a flat
@@ -241,7 +242,12 @@ function batch(root, shadows = true, vegetation = false) {
   const dye = new T.Color();
   for (const ms of sets.values()) {
     const inst = new T.InstancedMesh(ms[0].geometry, ms[0].material, ms.length);
-    inst.castShadow = shadows && inst.material !== mats.glow && inst.geometry !== bud && inst.geometry !== tuft;
+    inst.castShadow =
+      shadows &&
+      inst.material !== mats.glow &&
+      inst.material !== mats.spill &&
+      inst.geometry !== bud &&
+      inst.geometry !== tuft;
     if (vegetation && (inst.material === mats.leaves || inst.geometry === bud)) detailClusters.push(inst);
     inst.receiveShadow = shadows;
     ms.forEach((m, i) => {
@@ -251,32 +257,301 @@ function batch(root, shadows = true, vegetation = false) {
     root.add(inst);
   }
 }
-function print(p, text, x, y, z, w, h, ink = "#fff2cd", bg = "", round = false) {
-  const map = paint(768, Math.ceil((768 * h) / w), (c, W, H) => {
-    if (bg) {
-      c.fillStyle = bg;
-      c.fillRect(0, 0, W, H);
-    }
-    c.fillStyle = ink;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.font = "900 " + Math.floor(H * 0.78) + "px " + (round ? "Arial Rounded MT Bold, Arial" : "Georgia, serif");
-    c.fillText(text, W * 0.5, H * 0.54, W * 0.94);
-  });
-  const m = new T.Mesh(
-    new T.PlaneGeometry(w, h),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+// Project-specific letter outlines keep sign geometry independent of installed
+// browser fonts. Each word is a single mesh including its counterforms.
+const scriptFaces = new Map();
+mats.letter = new T.MeshStandardMaterial({ roughness: 0.54, metalness: 0.08 });
+mats.letter.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `
+    float face=smoothstep(.63,.96,normal.z);
+    outgoingLight=mix(outgoingLight*.59,diffuseColor.rgb,.725*face);
+    #include <opaque_fragment>`,
   );
-  m.position.set(x, y, z);
-  p.add(m);
-  return m;
+};
+function lettering(p, key, x, y, z, w, h, color, arch = 0, slant = 0) {
+  const cache = [key, w, h, arch, slant].join("/");
+  if (!scriptFaces.has(cache)) {
+    const forms = [];
+    for (const glyph of outlines[key]) {
+      const paths = glyph
+        .map(([x, y, ...seq]) => {
+          const path = new T.Shape();
+          path.moveTo(x, y);
+          for (let i = 0; i < seq.length; ) {
+            const code = seq[i++];
+            if (code === "L") path.lineTo(seq[i++], seq[i++]);
+            else if (code === "Q") path.quadraticCurveTo(seq[i++], seq[i++], seq[i++], seq[i++]);
+            else path.bezierCurveTo(seq[i++], seq[i++], seq[i++], seq[i++], seq[i++], seq[i++]);
+          }
+          path.closePath();
+          const pts = path.getPoints(5);
+          const area = pts.slice(1).reduce((sum, v, j) => sum + pts[j].x * v.y - pts[j].y * v.x, 0);
+          return { path, area };
+        })
+        .sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+      for (const { area, path } of paths) {
+        if (area * paths[0].area < 0) paths[0].path.holes.push(path);
+        else forms.push(path);
+      }
+    }
+    const g = new T.ExtrudeGeometry(forms, {
+      depth: 60,
+      bevelThickness: 8,
+      bevelSize: 7,
+      bevelSegments: 1,
+      curveSegments: 5,
+    });
+    g.center();
+    g.computeBoundingBox();
+    const size = g.boundingBox.getSize(new T.Vector3());
+    g.scale(w / size.x, h / size.y, Math.min(0.122, h * 0.216) / size.z);
+    const v = g.attributes.position;
+    for (let i = 0; i < v.count; i++) {
+      const a = v.getX(i),
+        b = v.getY(i);
+      v.setXYZ(i, a + b * slant, b - arch * ((2 * a) / w) ** 2, v.getZ(i));
+    }
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    scriptFaces.set(cache, g);
+  }
+  return part(p, scriptFaces.get(cache), color, x, y, z, 1, 1, 1, "letter");
 }
-function plaque(p, name, x, y, z, w, h, c) {
-  box(p, timber, x, y, z, w + 0.14, h + 0.14, 0.19, "wood");
-  box(p, brass, x, y, z + 0.076, w + 0.08, h + 0.08, 0.126, "iron");
-  box(p, c, x, y, z + 0.132, w, h, 0.083);
-  print(p, name, x, y, z + 0.178, w - 0.32, h * 0.87);
-  for (const s of both) orb(p, cream, x + s * (w / 2 - 0.104), y, z + 0.185, 0.035);
+// A sign blank follows the outline of its own frame, rather than stretching
+// texture coordinates around the ends of a box.
+function relief(p, shape, color, x, y, z, depth, bevel = 0.018, finish = "matte") {
+  const geo = new T.ExtrudeGeometry(shape, {
+    depth,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  return part(p, geo, color, x, y, z, 1, 1, 1, finish);
+}
+function cut(points) {
+  const s = new T.Shape();
+  s.moveTo(...points[0]);
+  for (const pt of points.slice(1)) s.lineTo(...pt);
+  s.closePath();
+  return s;
+}
+function capsule(w, h, r = h / 2) {
+  const a = w / 2,
+    b = h / 2,
+    s = new T.Shape();
+  s.moveTo(-a + r, -b);
+  s.lineTo(a - r, -b);
+  s.quadraticCurveTo(a, -b, a, -b + r);
+  s.lineTo(a, b - r);
+  s.quadraticCurveTo(a, b, a - r, b);
+  s.lineTo(-a + r, b);
+  s.quadraticCurveTo(-a, b, -a, b - r);
+  s.lineTo(-a, -b + r);
+  s.quadraticCurveTo(-a, -b, -a + r, -b);
+  return s;
+}
+function pennant(p, s) {
+  const f = node(p, s * 2.338, 4.003, 1.857);
+  f.scale.set(0.864, 0.807, 1);
+  const cloth = cut([
+    [-0.47, 0.932],
+    [0.47, 0.932],
+    [0.47, -0.468],
+    [0, -0.92],
+    [-0.47, -0.468],
+  ]);
+  relief(f, cloth, 0xf7b923, 0, 0, 0, 0.054);
+  relief(f, cloth, 0x181825, 0, 0.042, 0.059, 0.024, 0.01).scale.set(0.89, 0.92, 1);
+  lettering(f, "pennant", 0, 0.297, 0.14, 0.676, 0.537, 0xffdb55);
+  for (const y of [-0.153, -0.381])
+    for (const side of both)
+      beam(f, 0xffcd43, [0, y - 0.154, 0.136], [side * 0.377, y + 0.065, 0.136], 0.079, 0.036, "letter");
+  pole(f, brass, 0, 0.95, 0.023, 0.051, 1.195).rotation.z = pi / 2;
+  for (const a of both) orb(f, gold, 0.603 * a, 0.95, 0.023, 0.079);
+}
+function collegeSign(p) {
+  const f = node(p, 0, 3.579, 3.621);
+  // Bow both edges to echo the fanlight and the curve of the clock.
+  function ribbon(a, b) {
+    const s = new T.Shape();
+    s.moveTo(-a, -b - 0.12);
+    s.quadraticCurveTo(0, -b + 0.213, a, -b - 0.12);
+    s.lineTo(a, b - 0.12);
+    s.quadraticCurveTo(0, b + 0.213, -a, b - 0.12);
+    s.closePath();
+    return s;
+  }
+  for (const side of both) {
+    const end = node(f, side * 1.736, -0.127, -0.134);
+    end.rotation.y = side * 0.36;
+    relief(
+      end,
+      cut([
+        [-0.318 * side, -0.321],
+        [0.307 * side, -0.343],
+        [0.168 * side, 0],
+        [0.307 * side, 0.322],
+        [-0.318 * side, 0.319],
+      ]),
+      0xffbf23,
+      0,
+      0,
+      0,
+      0.148,
+      0.024,
+      "iron",
+    );
+    part(f, ring, brass, side * 1.287, 0.357, 0.062, 0.112, 0.147, 0.266, "iron");
+    box(f, brass, side * 1.287, 0.486, -0.166, 0.074, 0.093, 0.485, "iron");
+    orb(f, 0xffc055, side * 1.287, 0.49, 0.07, 0.052);
+    box(f, 0x493b2b, side * 1.399, 0, -0.202, 0.142, 0.253, 0.546, "iron");
+  }
+  relief(f, ribbon(1.827, 0.38), 0xf9b82d, 0, 0, 0, 0.126, 0.03, "iron");
+  relief(f, ribbon(1.774, 0.337), 0x141926, 0, 0, 0.151, 0.032, 0.014);
+  lettering(f, "college", 0, 0.061, 0.24, 3.127, 0.426, 0xffdc60, 0.126);
+  for (const side of both) for (const y of [0.139, -0.262]) orb(f, cream, side * 1.694, y, 0.205, 0.035);
+}
+function visionSign(p) {
+  const f = node(p, 0, 3.528, 3.188);
+  const fin = cut([
+    [-2.323, -0.426],
+    [-2.117, 0.406],
+    [2.317, 0.406],
+    [2.109, -0.426],
+  ]);
+  relief(f, fin, 0x15243b, 0, 0, -0.132, 0.188, 0.028, "iron");
+  relief(f, fin, 0x176577, 0, 0, 0.064, 0.062, 0.012).scale.set(0.978, 0.883, 1);
+  for (const s of both) box(f, slate, s * 1.243, 0, -0.411, 0.147, 0.406, 0.907, "iron");
+  lettering(f, "vision", -0.726, 0.008, 0.193, 1.419, 0.407, 0xfffffc, 0, 0.134);
+  lettering(f, "spatial", 1.004, 0.008, 0.193, 1.718, 0.407, 0x85ffef, 0, 0.134);
+  const badge = node(f, -2.148, 0.043, 0.182);
+  badge.scale.setScalar(0.941);
+  box(f, slate, -2.146, 0.031, -0.359, 0.203, 0.561, 0.921, "iron");
+  for (const s of both) orb(f, brass, -2.146 + s * 0.253, 0.306, 0.292, 0.028);
+  trim(badge, 0x173452, 0, 0, 0, 0.542, 0.148).rotation.x = pi / 2;
+  part(badge, ring, 0x54e8e5, 0, 0, 0.069, 0.496, 0.496, 0.543, "letter");
+  relief(
+    badge,
+    cut([
+      [-0.382, -0.183],
+      [-0.117, 0.251],
+      [0.021, 0.043],
+      [0.163, 0.228],
+      [0.384, -0.183],
+      [0.157, 0.021],
+      [0.021, -0.149],
+      [-0.116, 0.037],
+    ]),
+    0xf5ffff,
+    0,
+    0,
+    0.072,
+    0.061,
+    0.009,
+    "letter",
+  );
+  const signal = node(f, 2.155, -0.006, 0.152);
+  relief(signal, capsule(0.39, 0.858, 0.084), 0x5b7991, 0, 0, -0.13, 0.102, 0.032, "iron");
+  relief(signal, capsule(0.306, 0.776), 0x162c45, 0, 0, 0, 0.091, 0.017, "iron");
+  for (const s of both) {
+    pole(signal, 0x53647a, 0, s * 0.157, 0.118, 0.124, 0.057).rotation.x = pi / 2;
+    orb(signal, s === 1 ? 0xe9663c : 0x5bffbf, 0, s * 0.157, 0.157, 0.096, 0.096, 0.052, s === 1 ? "iron" : "glow");
+  }
+}
+function depotSign(p) {
+  const f = node(p, 0, 4.481, 3.306);
+  const navy = 0x172737;
+  for (const s of both) {
+    box(f, 0x43596d, s * 2.013, -0.071, -0.578, 0.169, 1.405, 0.174, "iron");
+    beam(f, slate, [s * 2.013, 0.447, -0.107], [s * 2.013, -0.419, -0.62], 0.135, 0.146, "iron");
+  }
+  const panel = cut([
+    [-2.231, -0.633],
+    [-2.231, 0.49],
+    [-2.02, 0.726],
+    [1.996, 0.726],
+    [2.231, 0.492],
+    [2.231, -0.632],
+  ]);
+  relief(f, panel, 0x597390, 0, 0, -0.187, 0.181, 0.03, "iron");
+  relief(f, panel, navy, 0, 0, 0.009, 0.091, 0.02).scale.set(0.962, 0.924, 1);
+  lettering(f, "depot", 0, 0.231, 0.185, 3.316, 0.562, 0xffffff);
+  const smile = new T.Shape();
+  smile.moveTo(-1.738, -0.136);
+  smile.bezierCurveTo(-1.216, -0.601, -0.11, -0.693, 0.694, -0.206);
+  smile.quadraticCurveTo(0.756, -0.126, 0.662, -0.152);
+  smile.bezierCurveTo(-0.137, -0.429, -1.11, -0.408, -1.719, -0.102);
+  smile.quadraticCurveTo(-1.771, -0.096, -1.738, -0.136);
+  const arrow = new T.Shape();
+  arrow.moveTo(0.468, -0.116);
+  arrow.bezierCurveTo(0.62, -0.023, 0.834, -0.044, 0.869, -0.092);
+  arrow.quadraticCurveTo(0.941, -0.196, 0.725, -0.379);
+  arrow.quadraticCurveTo(0.812, -0.2, 0.741, -0.141);
+  arrow.quadraticCurveTo(0.696, -0.106, 0.468, -0.116);
+  for (const a of [smile, arrow])
+    relief(f, a, 0xff9f0f, 0, -0.013, 0.119, 0.068, 0.009, "letter").scale.set(0.916, 0.836, 1);
+  for (const s of both) {
+    for (let j = 0; j < 3; j++) box(f, 0xffb328, s * 2.276, -0.244 + j * 0.189, 0.057, 0.096, 0.088, 0.269, "letter");
+    for (const h of [-0.423, 0.427]) orb(f, 0x9cacb1, s * 2.013, h, 0.122, 0.037);
+  }
+}
+function postSign(p) {
+  // A postmark with a scalloped postage-stamp edge and a wax seal.
+  const f = node(p, 0, 3.845, 3.416);
+  const a = 2.448,
+    b = 0.501;
+  const rim = new T.Shape();
+  rim.moveTo(-a, -b);
+  for (let i = 0; i < 25; i++) {
+    const x = -a + (i * 2 * a) / 25;
+    rim.quadraticCurveTo(x + 0.099, -b + 0.109, x + (2 * a) / 25, -b);
+  }
+  for (let i = 0; i < 5; i++)
+    rim.quadraticCurveTo(a - 0.101, -b + ((i + 0.5) * 2 * b) / 5, a, -b + ((i + 1) * 2 * b) / 5);
+  for (let i = 0; i < 25; i++) {
+    const x = a - (i * 2 * a) / 25;
+    rim.quadraticCurveTo(x - 0.099, b - 0.109, x - (2 * a) / 25, b);
+  }
+  for (let i = 0; i < 5; i++)
+    rim.quadraticCurveTo(0.101 - a, b - ((i + 0.5) * 2 * b) / 5, -a, b - ((i + 1) * 2 * b) / 5);
+  relief(f, capsule(5.06, 1.076, 0.12), 0x124c45, 0, 0, -0.203, 0.116, 0.032, "wood");
+  relief(f, rim, 0xf8dda4, 0, 0, -0.063, 0.166, 0.012, "letter");
+  relief(f, capsule(4.564, 0.776, 0.079), 0x88d8bc, 0, 0, 0.107, 0.065, 0.01, "letter");
+  lettering(f, "post", 0.374, -0.004, 0.241, 3.297, 0.626, 0x112532);
+  for (const s of both) {
+    const h = part(f, ring, 0x0a313d, -1.812 + s * 0.095, 0.009, 0.223, 0.174, 0.305, 0.29, "letter");
+    h.rotation.z = -s * 0.624;
+  }
+  box(f, 0x0a313d, -1.719, 0.01, 0.245, 0.153, 0.053, 0.045, "letter");
+  for (const s of both) {
+    box(f, 0x564133, s * 1.823, 0.194, -0.321, 0.097, 0.628, 0.706, "iron");
+    orb(f, brass, s * 2.362, 0.004, 0.126, 0.064);
+  }
+}
+function lodgeSign(p) {
+  const f = node(p, 0, 3.458, 4.283);
+  // The letters sit proud of a dark stained beam with split end caps.
+  box(f, 0x663327, 0, 0, -0.057, 3.826, 0.896, 0.38, "wood");
+  box(f, 0x482735, 0, 0, 0.141, 3.568, 0.822, 0.136, "wood");
+  for (const s of both) {
+    box(f, 0xab603c, 0, s * 0.425, 0.127, 3.906, 0.09, 0.217, "wood");
+    box(f, 0x422531, s * 1.811, 0, 0.06, 0.193, 1.084, 0.384, "iron");
+    for (const y of [-0.287, 0.287]) orb(f, brass, s * 1.811, y, 0.26, 0.052);
+    beam(f, timber, [s * 1.693, -0.226, 0.099], [s * 1.994, -0.576, -0.647], 0.167, 0.164);
+  }
+  lettering(f, "lodge", 0, 0.025, 0.308, 2.337, 0.494, 0xfff5df);
+}
+function studioSign(p) {
+  // Wrap the face of the cantilever and carry the blue trim around its return.
+  const f = node(p, 0, 3.398, 4.035);
+  for (const s of both) box(f, 0x2a3365, s * 1.837, -0.026, -0.821, 0.108, 0.706, 1.659, "iron");
+  part(f, soft, 0x254a85, 0, 0, -0.558, 4.169, 0.864, 1.797, "iron");
+  part(f, soft, 0xf1fdff, 0, 0.022, -0.354, 4.102, 0.738, 1.507, "letter");
+  box(f, 0x4bd3e1, 0, -0.354, 0.365, 4.014, 0.066, 0.144, "letter");
+  lettering(f, "studio", 0, 0.097, 0.476, 3.071, 0.417, 0x1d2c5c);
 }
 // A recessed room behind the outer mullions. Windows sharing a finish
 // share a texture, including in the map view.
@@ -337,6 +612,9 @@ let windowIndex = 0;
 function windowBay(p, x, y, z, w = 1.24, h = 1.54, frame = cream, on = false) {
   box(p, 0x362e33, x, y, z, w + 0.24, h + 0.24, 0.15);
   box(p, frame, x, y, z + 0.073, w + 0.165, h + 0.18, 0.144, "wood");
+  if (on)
+    for (const side of both)
+      part(p, poolPlane, 0xffdc9a, x + side * w * 0.408, y, z + 0.252, 0.631, h * 1.276, 1, "spill");
   const style = room("room" + ((windowIndex++ % 4) + (on ? 0 : 4)));
   box(p, 0xffffff, x, y, z + 0.152, w, h, 0.038, style);
   for (const s of both) box(p, 0x654634, x + s * (w * 0.5 - 0.036), y, z + 0.187, 0.055, h, 0.117, "wood");
@@ -586,10 +864,7 @@ function college(p) {
     for (const x of [-1.23, 0, 1.23]) for (const y of [1.51, 3.61]) windowBay(wall, x, y, 0, 0.8, 1.36);
     windowBay(p, s * 2.22, 1.42, 1.52, 0.87, 1.54, cream, true);
     planter(p, s * 2.22, 0.53, 1.85, 1.21);
-    box(p, 0xecaf2d, s * 2.25, 3.62, 1.744, 1, 1.9, 0.074);
-    box(p, 0x242942, s * 2.25, 3.64, 1.799, 0.897, 1.762, 0.054);
-    print(p, "W", s * 2.25, 3.692, 1.839, 0.8, 0.78, "#ffd456");
-    pole(p, brass, s * 2.25, 4.592, 1.813, 0.052, 1.23).rotation.z = pi / 2;
+    pennant(p, s);
     const bay = node(p, 3.774 * s, 0, 1.44);
     pole(bay, red, 0, 2.46, 0, 1, 4.98, "brick");
     for (const y of [0.23, 2.58, 4.77]) {
@@ -652,7 +927,7 @@ function college(p) {
   archivolt(portal, 0, 1.945, 0.052, 0.857, 0.289, 0.711, 13);
   for (let i = 0; i < 3; i++)
     box(portal, 0xdbb895, 0, 0.034 + i * 0.1, 1.41 - i * 0.315, 2.771 - i * 0.193, 0.182, 0.705, "stone");
-  plaque(p, "Waterloo", 0, 3.583, 3.669, 3.47, 0.689, 0x18334a);
+  collegeSign(p);
   clock(p, 0, 5.319, 3.286, 1.135);
   // Bell chamber and a fluted ogee spire.
   trim(p, roofColor, 0, 7.159, 1.5, 1.85, 0.21);
@@ -697,7 +972,7 @@ function observatory(p) {
     for (const x of [-1.19, 1.19]) windowBay(wall, x, 1.938, 0, 1.57, 2.064, navy, s === 1);
   }
   entry(p, 0, 2.324, navy);
-  plaque(p, "Vision Spatial", 0, 3.412, 2.697, 3.99, 0.702, navy);
+  visionSign(p);
   // The rotating dome runs on a captured rail. Two cut shells leave a
   // north-south opening for the telescope and its elevating cradle.
   trim(p, 0x1b3645, 0, 4.47, 0, 2.939, 0.253);
@@ -811,6 +1086,37 @@ function observatory(p) {
   for (let i = 0; i < 8; i++)
     orb(bezel, cream, 0.549 * Math.cos((i * pi) / 4), 3.266, 0.549 * Math.sin((i * pi) / 4), 0.029);
 }
+// The busbars and colour variations sit under a single sky reflection.
+const cells = paint(512, 896, (c) => {
+  c.fillStyle = "#879fb2";
+  c.fillRect(0, 0, 512, 896);
+  for (let j = 0; j < 28; j++) {
+    const x = (j % 4) * 128,
+      y = Math.floor(j / 4) * 128;
+    c.fillStyle = ["#173f66", "#244776", "#153863", "#244666", "#213958"][j % 5];
+    c.beginPath();
+    c.roundRect(x + 2, y + 2, 124, 124, 10);
+    c.fill();
+    c.fillStyle = "#a3d4e529";
+    for (let k = 0; k < 16; k++) c.fillRect(x + 6 + k * 7.52, y + 9, 1.8, 110);
+    c.fillStyle = "#b7d4e570";
+    for (const bar of [38, 89]) c.fillRect(x + 6, y + bar, 116, 2);
+  }
+});
+mats.solar = new T.MeshStandardMaterial({ map: cells, roughness: 0.24, metalness: 0.16 });
+mats.solar.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `
+    vec3 skyDir=reflect(-normalize(vViewPosition),normal);
+    float p = vMapUv.x-.85*vMapUv.y+skyDir.x*.7;
+    float glint = 1.-smoothstep(.055,.12,abs(p-.11));
+    glint+=.5*(1.-smoothstep(.012,.045,abs(p-.32)));
+    outgoingLight+=vec3(.12,.26,.42)*(.17+.34*vMapUv.y+.48*glint);
+    #include <opaque_fragment>`,
+  );
+};
+const glazing = new T.PlaneGeometry(1.76, 3.173);
 function studio(p) {
   const lilac = 0x64529b;
   for (const s of both) {
@@ -833,9 +1139,11 @@ function studio(p) {
     const panel = node(p, s * 2.723, 5.742, 0);
     panel.rotation.x = 0.269;
     box(panel, slate, 0, 0, 0, 1.862, 0.232, 3.317, "iron");
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 7; j++)
-        box(panel, 0x21466f, (i - 1.5) * 0.446, 0.146, (j - 3) * 0.453, 0.415, 0.06, 0.418, "glass");
+    part(panel, glazing, 0xffffff, 0, 0.134, 0, 1, 1, 1, "solar").rotation.x = -pi / 2;
+    for (const edge of both) {
+      box(panel, 0xb0c8d0, edge * 0.904, 0.135, 0, 0.049, 0.073, 3.289, "iron");
+      box(panel, 0x97b5c3, 0, 0.135, edge * 1.611, 1.812, 0.073, 0.049, "iron");
+    }
   }
   // Glazed corner bays with a continuous curved curtain wall and sun fins.
   for (const s of both) {
@@ -863,7 +1171,7 @@ function studio(p) {
     box(p, 0x8bc5b7, s * 1.476, 2.815, 3.432, 0.122, 0.043, 1.453, "glow");
   }
 
-  plaque(p, "eSSENTIAL", 0, 3.49, 2.812, 3.41, 0.702, lilac);
+  studioSign(p);
   pole(p, 0x276abb, 0, 4.904, 2.698, 0.905, 0.153).rotation.x = pi / 2;
   part(p, ring, cream, 0, 4.904, 2.803, 0.826, 0.826, 0.64);
   orb(p, cream, 0, 5.282, 2.876, 0.143);
@@ -932,7 +1240,7 @@ function depot(p) {
       box(p, 0x628097, x, y, 2.56, 2.135, 0.213, 0.133, "iron");
       box(p, 0x91aabd, x, y + 0.067, 2.638, 2.085, 0.043, 0.046, "iron");
     }
-    print(p, "0" + (i + 1), x, 3.163, 2.656, 1.22, 0.516);
+    lettering(p, "bay" + (i + 1), x, 3.151, 2.689, 0.524, 0.267, 0xffe7b8);
     box(p, 0xffdb85, x, 2.83, 2.741, 0.868, 0.079, 0.103, "glow");
     for (const s of both) {
       const k = x + s * 1.135;
@@ -951,11 +1259,7 @@ function depot(p) {
   }
   box(p, navy, 0, 3.643, 2.718, 8.762, 0.205, 1.529, "iron");
   box(p, gold, 0, 3.638, 3.48, 8.763, 0.131, 0.142);
-  plaque(p, "amazon", 0, 4.432, 3.286, 3.876, 1.44, navy);
-  for (let i = 0; i < 12; i++) {
-    const x = i / 6 - 1;
-    box(p, gold, x, 3.857 + 0.131 * x * x, 3.49, 0.191, 0.068, 0.065).rotation.z = 0.28 * x;
-  }
+  depotSign(p);
   for (const s of both) {
     const wall = node(p, s * 4.011, 0, 0);
     wall.rotation.y = (s * pi) / 2;
@@ -995,16 +1299,43 @@ function deliveryBike(p) {
   for (let j = 0; j < 3; j++) box(b, 0xe1954a, 0.801, 1.052 + j * 0.148, 0, 0.662, 0.091, 0.635, "wood");
   for (const s of both) box(b, cream, 0.805 + 0.106 * s, 1.407, 0, 0.294, 0.296, 0.371).rotation.z = -s * 0.224;
 }
+mats.zinc = new T.MeshStandardMaterial({
+  roughness: 0.55,
+  metalness: 0.21,
+  bumpMap: mats.plaster.map,
+  bumpScale: 0.012,
+});
 function post(p) {
   const teal = 0x087567;
   box(p, 0xffdfa5, 0, 2.114, 0, 7.82, 4.325, 4.619, "plaster");
   for (const y of [0.244, 3.284, 4.188]) box(p, teal, 0, y, 0, 8.037, 0.225, 4.811, "wood");
   // Curved standing seam roof and a glazed arched transom.
-  const barrel = new T.CylinderGeometry(1, 1, 1, 48, 1, false, -pi * 0.5, pi);
-  part(p, barrel, teal, 0, 4.29, 0.013, 4.296, 5.52, 2.025, "iron").rotation.x = -pi / 2;
+  const sheet = new T.CylinderGeometry(1, 1, 1, 64, 1, true, -pi * 0.5, pi);
+  const seam = new T.TorusGeometry(1, 0.009, 6, 64, pi);
   const rim = new T.TorusGeometry(1, 0.023, 8, 48, pi);
-  for (let j = 0; j < 8; j++)
-    part(p, rim, j === 7 ? cream : 0x17484a, 0, 4.29, -2.764 + j * 0.79, 4.284, 2.071, 2.14, "iron");
+  // Rolled zinc sheets meet along folded seams. A separate fascia covers
+  // the open end of the barrel at the street.
+  for (let j = 0; j < 7; j++) {
+    const z = -2.764 + j * 0.79;
+    part(
+      p,
+      sheet,
+      [0x187d72, 0x20766c, 0x16786c, 0x198072][j % 4],
+      0,
+      4.29,
+      z + 0.395,
+      4.296,
+      0.792,
+      2.025,
+      "zinc",
+    ).rotation.x = -pi / 2;
+    part(p, seam, 0x31766c, 0, 4.29, z, 4.299, 2.039, 2.27, "iron");
+  }
+  const endFace = new T.CircleGeometry(1, 64, 0, pi);
+  for (const s of both) {
+    part(p, endFace, teal, 0, 4.29, s * 2.766, 4.296, 2.025, 1, "zinc").rotation.y = s < 0 ? pi : 0;
+    part(p, rim, cream, 0, 4.29, s * 2.763, 4.284, 2.046, 2.14, "iron");
+  }
   const glass = new T.CircleGeometry(1, 54, 0, pi);
   part(p, glass, 0x214758, 0, 4.263, 2.797, 3.928, 1.869, 1, "glass");
   for (let i = 1; i < 14; i++) {
@@ -1046,7 +1377,7 @@ function post(p) {
     part(p, newValance, c, x, 3.087, 4.028, 0.178, 0.094, 0.258).rotation.x = pi / 2;
   }
   entry(p, 0, 2.352, teal);
-  plaque(p, "GoDaddy", 0, 3.789, 3.294, 4.139, 0.902, teal);
+  postSign(p);
   box(p, cream, 0, 5.012, 2.917, 1.932, 1.218, 0.192);
   for (const s of both) beam(p, teal, [0, 4.979, 3.038], [s * 0.893, 5.49, 3.038], 0.093, 0.062);
   orb(p, 0xc94535, 0, 4.973, 3.091, 0.18, 0.18, 0.093);
@@ -1062,6 +1393,27 @@ function post(p) {
   deliveryBike(p);
 }
 const newValance = new T.CylinderGeometry(1, 1, 1, 16, 1, false, -pi / 2, pi);
+const gleam = paint(64, 64, (c) => {
+  const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "#ffce70ad");
+  g.addColorStop(0.31, "#ff993c4c");
+  g.addColorStop(1, "#ff851100");
+  c.fillStyle = g;
+  c.fillRect(0, 0, 64, 64);
+});
+mats.spill = new T.MeshBasicMaterial({ map: gleam, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+// Additive highlights must vanish in the distance instead of adding
+// the fog colour again on top of the scene.
+mats.spill.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <fog_fragment>",
+    `
+  #ifdef USE_FOG
+    gl_FragColor.a *= 1. - smoothstep(fogNear, fogFar, vFogDepth);
+  #endif`,
+  );
+};
+const poolPlane = new T.PlaneGeometry(1, 1);
 function lodge(p) {
   const coral = 0xc74936,
     cedar = 0x864126,
@@ -1112,19 +1464,20 @@ function lodge(p) {
   for (let j = -6; j <= 6; j++) {
     const y = 6.259 + 0.129 * (j / 6) ** 2;
     box(p, slate, j * 0.304, y + 0.063, 4.233, 0.312, 0.033, 0.035).rotation.z = (0.134 * j) / 6;
+    part(p, poolPlane, 0xffe2b6, j * 0.304, y, 4.368, 0.71, 0.802, 1, "spill");
     orb(p, j % 3 ? 0xffdb78 : 0xff8b53, j * 0.304, y - 0.018, 4.233, 0.053, 0.079, 0.053, "glow");
   }
   entry(p, 0, 3.397, coral);
   box(p, chocolate, 0, 2.944, 3.904, 3.482, 0.209, 1.663, "wood");
-  plaque(p, "Asana", 0, 3.529, 4.373, 3.621, 0.843, 0x3b2c38);
-  trim(p, 0x412c31, 0, 5.074, 3.499, 1.173, 0.242).rotation.x = pi / 2;
-  part(p, ring, brass, 0, 5.074, 3.632, 1.149, 1.149, 0.65, "iron");
+  lodgeSign(p);
+  trim(p, 0x592d32, 0, 5.074, 3.499, 1.036, 0.242).rotation.x = pi / 2;
+  part(p, ring, brass, 0, 5.074, 3.632, 1.021, 1.021, 0.49, "iron");
   for (const [x, y, c] of [
     [-0.42, 4.77, 0xfd4f5d],
     [0.42, 4.77, 0xff8238],
     [0, 5.503, 0xf13b67],
   ])
-    orb(p, c, x, y, 3.724, 0.396, 0.396, 0.17);
+    orb(p, c, x, y, 3.724, 0.364, 0.364, 0.153, "letter");
   flag(p, 0, 8.978, 2.146, coral);
 }
 export function building(scene, stop) {
@@ -1249,6 +1602,24 @@ function groundMap() {
       c.beginPath();
       c.ellipse(x, -u, 0.039 + rnd() ** 4 * 0.364, 0.025 + rnd() * 0.096, rnd(), 0, pi * 2);
       c.fill();
+    }
+    // Pull sparse brush strokes into both edges of the dirt track.
+    for (let k = 0; k < 12300; k++) {
+      const t = -23 + k * 0.00768,
+        side = k % 2 ? 1 : -1;
+      const station = Math.round(t / 12);
+      if (Math.abs(t - station * 12) < 2.66 && side === (station % 2 ? 1 : -1)) continue;
+      const dx = (trail(t + 0.09) - trail(t - 0.09)) / 0.18;
+      const width = side * (2.855 + 0.13 * Math.sin(t * 8.16) + 0.258 * Math.sin(k * 2.381));
+      const dd = width / Math.hypot(1, dx);
+      const x = trail(t) + dd,
+        z = -t + dd * dx;
+      c.strokeStyle = ["#46794057", "#9ab74bb2", "#d4c66eb4", "#dba96667"][k % 4];
+      c.lineWidth = 0.022 + 0.013 * Math.sin(k * 3.1);
+      c.beginPath();
+      c.moveTo(x, z);
+      c.lineTo(x + 0.084 * Math.sin(k * 2.23), z - 0.077 - 0.06 * Math.cos(k * 5.84));
+      c.stroke();
     }
     // Feather the road shoulder with irregular soil, moss and gravel.
     for (let j = 0; j < 6900; j++) {
@@ -1515,7 +1886,13 @@ function boulder(p, x, y, z, r) {
     "rock",
   );
   b.rotation.set(rnd() * 0.351, rnd() * pi, rnd() * 0.44);
-  if (r > 1.17) part(p, granite, 0x779843, x, y + r * 0.4, z, r * 1.24, r * 0.34, r * 1.05).rotation.copy(b.rotation);
+  if (r > 1.17) {
+    b.position.y -= 0.056 * r;
+    const moss = part(p, granite, 0x719547, x, y, z, r * 1.298, r * 0.513, r * 0.971, "rock");
+    moss.rotation.copy(b.rotation);
+    moss.position.copy(b.position);
+    moss.translateY(r * 0.274);
+  }
 }
 function bloom(p, x, y, z) {
   contacts.push([x + 0.2, z + 0.15, 0.36, 0.47]);
@@ -1594,7 +1971,7 @@ function ridges(parent) {
       const line = grade(-z) + 5.27 + Math.sin(k * 31) * 0.79 + Math.sin(k * 56) * 0.62;
       rock
         .clone()
-        .lerp(light, 0.118 * (1 + Math.sin(k * 18 + 4 * t)))
+        .lerp(light, 0.108 * (1 + Math.sin(k * 33 + 5 * t)))
         .lerp(snow, T.MathUtils.smoothstep(y, line - 0.48, line + 0.64))
         .toArray(colors, i * 3);
     }
@@ -1637,6 +2014,18 @@ function countryside(scene) {
       const v = u + 1 + j * 1.62;
       const px = (t) => trail(t) - sign * (3.51 + 0.26 * Math.sin(t));
       rail(p, px(v), v, px(v + 1.62), v + 1.62);
+    }
+    for (let k = 0; k < 89; k++) {
+      const t = u - 6 + k * 0.136,
+        side = k % 2 ? 1 : -1;
+      if ((Math.abs(t - u) < 3.19 && side === sign) || (t > 56 && side === -1)) continue;
+      const dx = (trail(t + 0.09) - trail(t - 0.09)) / 0.18;
+      const d = (side * (2.978 + 0.174 * Math.cos(k * 3.239) + 0.128 * Math.sin(5 * t))) / Math.hypot(1, dx);
+      const x = trail(t) + d,
+        v = t - d * dx;
+      const r = 0.163 + 0.078 * Math.cos(k * 7.39);
+      part(p, tuft, k % 3 ? 0x86a939 : 0xabbc4f, x, terrainY(x, v) - 0.022, -v, r, r * 0.879, r, "leaves").rotation.y =
+        k;
     }
     lamp(p, lampX(i), u - 1.42);
     for (let j = 0; j < 208; j++) {
@@ -1788,7 +2177,7 @@ function countryside(scene) {
   box(board, timber, 0, 1.33, 0, 2.118, 1.214, 0.224, "wood");
   box(board, 0x185450, 0, 1.334, 0.115, 1.949, 1.038, 0.059);
   box(board, slate, 0, 2.022, 0, 2.345, 0.155, 0.527);
-  print(board, "CAMPUS", 0, 1.688, 0.168, 1.543, 0.321);
+  lettering(board, "campus", 0, 1.681, 0.179, 1.333, 0.218, cream);
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.423,
       y = 1.186 + 0.003 * i;
@@ -1937,7 +2326,7 @@ export function landscape(scene) {
     c.fillRect(0, 0, 8, 256);
   });
   scene.fog = new T.Fog(0xc9e4f8, 18, 53);
-  const skyLight = new T.HemisphereLight(0x9bcaff, 0xcebbd2, 1.49);
+  const skyLight = new T.HemisphereLight(0x99bfff, 0xc1b3d4, 1.49);
   scene.add(skyLight);
   const warm = new T.Color(0xffddaf),
     peach = new T.Color(0xffca9f);
@@ -1954,7 +2343,7 @@ export function landscape(scene) {
   const bounce = new T.DirectionalLight(0xffe1bc, 1.45);
   bounce.position.set(-4, 5, -7);
   scene.add(bounce);
-  const skylight = new T.DirectionalLight(0x99c7ff, 0.64);
+  const skylight = new T.DirectionalLight(0x97bbff, 0.791);
   skylight.position.set(-7, 2, 6);
   scene.add(skylight);
   const ground = terrain(scene);
@@ -1983,6 +2372,7 @@ export function landscape(scene) {
       x = lampX(i);
     lights.setMatrixAt(i, new T.Matrix4().makeTranslation(x, terrainY(x, u) + 2.907, -u + 0.224));
   }
+  lights.material.onBeforeCompile = mats.spill.onBeforeCompile;
   scene.add(lights);
   const { valley, distant } = countryside(scene);
   bakeContacts(ground);
@@ -2015,6 +2405,7 @@ export function landscape(scene) {
       const altitude = T.MathUtils.smoothstep(-pos.z, 27, 59);
       sun.color.copy(warm).lerp(peach, altitude);
       skyLight.intensity = 1.49 + 0.32 * altitude;
+      bounce.intensity = 1.41 + 0.58 * altitude;
       scene.fog.color.copy(skyBlue).lerp(haze, altitude);
       for (const cluster of detailClusters) {
         if (!cluster.boundingSphere) cluster.computeBoundingSphere();
