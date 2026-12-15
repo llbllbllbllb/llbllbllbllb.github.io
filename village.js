@@ -185,9 +185,10 @@ mats.glass.onBeforeCompile = (shader) => {
 mats.glow = new T.MeshBasicMaterial();
 const rounded = new T.RoundedBoxGeometry(1, 1, 1, 1, 0.079);
 const soft = new T.RoundedBoxGeometry(1, 1, 1, 2, 0.21);
+const bud = new T.SphereGeometry(1, 6, 4);
 const sphere = new T.SphereGeometry(1, 10, 7);
 const tube = new T.CylinderGeometry(1, 1, 1, 18);
-const pine = new T.CylinderGeometry(0.04, 1, 1, 11);
+
 const cone = new T.CylinderGeometry(0.06, 1, 1, 4);
 const dome = new T.SphereGeometry(1, 32, 16, 0, 2 * pi, 0, pi / 2);
 const ring = new T.TorusGeometry(1, 0.11, 8, 32);
@@ -203,7 +204,7 @@ function box(p, c, x, y, z, w, h, d, m = "matte") {
   return part(p, rounded, c, x, y, z, w, h, d, m);
 }
 function orb(p, c, x, y, z, w, h = w, d = w, m = "matte") {
-  return part(p, sphere, c, x, y, z, w, h, d, m);
+  return part(p, Math.max(w, h, d) < 0.15 ? bud : sphere, c, x, y, z, w, h, d, m);
 }
 function pole(p, c, x, y, z, r, h, m = "iron") {
   return part(p, tube, c, x, y, z, r, h, r, m);
@@ -219,7 +220,8 @@ function beam(p, c, a, b, w, d, m = "wood") {
   return o;
 }
 // Static instancing stays local to each building for frustum culling and picks.
-function batch(root, shadows = true) {
+const detailClusters = [];
+function batch(root, shadows = true, vegetation = false) {
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert(),
     sets = new Map(),
@@ -239,7 +241,8 @@ function batch(root, shadows = true) {
   const dye = new T.Color();
   for (const ms of sets.values()) {
     const inst = new T.InstancedMesh(ms[0].geometry, ms[0].material, ms.length);
-    inst.castShadow = shadows && inst.material !== mats.glow;
+    inst.castShadow = shadows && inst.material !== mats.glow && inst.geometry !== bud && inst.geometry !== tuft;
+    if (vegetation && (inst.material === mats.leaves || inst.geometry === bud)) detailClusters.push(inst);
     inst.receiveShadow = shadows;
     ms.forEach((m, i) => {
       inst.setMatrixAt(i, m.matrixWorld.clone().premultiply(inv));
@@ -327,7 +330,7 @@ function room(key) {
     c.closePath();
     c.fill();
   });
-  mats[key] = new T.MeshBasicMaterial({ map, color: [0xffeed8, 0xffffff, 0xf2cfb9, 0xfff4ef][n % 4] });
+  mats[key] = new T.MeshBasicMaterial({ map, color: [0xffeed8, 0xffe3cf, 0xcbb1a8, 0xfff0db][n % 4] });
   return key;
 }
 let windowIndex = 0;
@@ -349,7 +352,7 @@ function lantern(p, x, y, z) {
   for (const s of both) pole(p, slate, x, y + s * 0.186, z + 0.22, 0.192, 0.078);
   for (const s of both) pole(p, slate, x + s * 0.117, y, z + 0.288, 0.018, 0.36);
 }
-function entry(p, x, z, c) {
+function entry(p, x, z, c, steps = true) {
   box(p, 0x372933, x, 1.38, z, 1.94, 2.84, 0.26);
   box(p, c, x, 1.35, z + 0.111, 1.66, 2.64, 0.21, "wood");
   for (const s of both) {
@@ -361,8 +364,9 @@ function entry(p, x, z, c) {
     lantern(p, x + s * 1.255, 2.3, z + 0.188);
   }
   box(p, cream, x, 2.817, z + 0.197, 2.24, 0.22, 0.48, "stone");
-  for (let i = 0; i < 3; i++)
-    box(p, 0xc4ae91, x, 0.055 + i * 0.097, z + 0.858 - i * 0.29, 2.57 - i * 0.18, 0.164, 0.606, "stone");
+  if (steps)
+    for (let i = 0; i < 3; i++)
+      box(p, 0xc4ae91, x, 0.055 + i * 0.097, z + 0.858 - i * 0.29, 2.57 - i * 0.18, 0.164, 0.606, "stone");
 }
 function awning(p, x, y, z, w, c) {
   const n = Math.round(w / 0.353);
@@ -384,7 +388,7 @@ function planter(p, x, y, z, w) {
   const buds = colors[Math.abs(Math.floor(x * 8 + y * 13)) % 3];
   for (let i = 0; i < 9; i++) {
     const dx = x + w * (i / 9 - 0.445) + 0.039 * Math.sin(x * i * 35);
-    orb(p, i % 2 ? 0x438044 : 0x659437, dx, y + 0.26, z, 0.152, 0.153 + rnd() * 0.107, 0.192);
+    orb(p, i % 2 ? 0x408e4c : 0x659437, dx, y + 0.26, z, 0.152, 0.153 + rnd() * 0.107, 0.192);
     const dy = y + 0.375 + rnd() * 0.16;
     if (Math.sin(dx * 26) > 0.2) {
       orb(p, 0x7cab44, dx, dy - 0.026, z + 0.109, 0.068, 0.143, 0.063).rotation.z = Math.sin(dx * 9);
@@ -456,18 +460,32 @@ function clock(p, x, y, z, r) {
   beam(d, slate, [0, 0, 0.14], [-0.293, 0.272, 0.14], 0.094, 0.043);
   orb(d, brass, 0, 0, 0.159, 0.101);
 }
+mats.cloth = new T.MeshStandardMaterial({ roughness: 1, side: T.DoubleSide });
 function flag(p, x, y, z, c) {
   pole(p, brass, x, y, z, 0.047, 1.98);
   orb(p, gold, x, y + 1.02, z, 0.118);
-  box(p, c, x + 0.605, y + 0.534, z, 1.221, 0.734, 0.05);
-  box(p, cream, x + 0.283, y + 0.534, z + 0.031, 0.07, 0.724, 0.029);
+  const fabric = new T.PlaneGeometry(1, 1, 22, 6);
+  const v = fabric.attributes.position;
+  for (let i = 0; i < v.count; i++) {
+    const u = v.getX(i) + 0.5,
+      t = v.getY(i);
+    v.setXYZ(
+      i,
+      u * 1.224 - 0.162 * u ** 4 * (1 - 2 * Math.abs(t)),
+      t * 0.708 - 0.087 * Math.sin(4 * u),
+      0.122 * Math.sin(u * 8 + t) * u,
+    );
+  }
+  fabric.computeVertexNormals();
+  part(p, fabric, c, x, y + 0.549, z, 1, 1, 1, "cloth");
+  box(p, cream, x + 0.143, y + 0.512, z, 0.049, 0.729, 0.041);
 }
 
 function ivy(p, x, y, z, depth) {
   for (let j = 0; j < depth; j++) {
     const dx = 0.095 * Math.sin(j * 1.64);
     for (const s of both) {
-      const leaf = orb(p, j % 3 === 0 ? 0x7b9e37 : 0x49753b, x + dx + s * 0.091, y - j * 0.149, z, 0.152, 0.115, 0.079);
+      const leaf = orb(p, j % 3 === 0 ? 0x8fa343 : 0x49753b, x + dx + s * 0.091, y - j * 0.149, z, 0.152, 0.115, 0.079);
       leaf.rotation.z = s * 0.644;
     }
   }
@@ -484,83 +502,271 @@ function bench(p, x, u) {
   for (let i = 0; i < 2; i++) box(seat, 0xd99345, 0, 0.93 + i * 0.244, -0.262, 2.42, 0.21, 0.104, "wood");
   for (const s of both) for (let i = 0; i < 2; i++) orb(seat, brass, s * 0.869, 0.93 + i * 0.244, -0.197, 0.044);
 }
-function college(p) {
-  const red = 0xad5642;
-  box(p, red, 0, 2.48, 0, 8.18, 5.1, 4.48, "brick");
-  roof(p, 0, 5, 0, 8.88, 5.26, 1.63, slate);
-  for (const s of both) {
-    chimney(p, s * 3.28, 5.95, -0.74);
-    for (const y of [0.27, 2.63, 4.82]) box(p, cream, 0, y, 0, 8.39, 0.219, 4.63, "stone");
-    for (const x of [2.18, 3.405]) {
-      for (const y of [1.537, 3.749]) windowBay(p, x * s, y, 2.244, 0.837, 1.474, cream, x < 3);
-    }
-    const wall = node(p, 4.101 * s, 0, 0);
-    wall.rotation.y = s * pi * 0.5;
-    for (const x of [-1.23, 0, 1.23]) for (const y of [1.51, 3.7]) windowBay(wall, x, y, 0, 0.811, 1.423);
-    for (const x of [2.18, 3.405]) planter(p, s * x, 0.68, 2.545, 1.02);
-    box(p, 0xecaf2d, s * 2.121, 3.988, 2.668, 0.916, 1.723, 0.064);
-    box(p, 0x292632, s * 2.121, 3.988, 2.719, 0.776, 1.588, 0.054);
-    print(p, "W", s * 2.121, 4.046, 2.761, 0.73, 0.684, "#ffd456");
-    pole(p, brass, s * 2.121, 4.868, 2.716, 0.045, 1.165).rotation.z = pi / 2;
+// Turn a section through 360 degrees. Profile points are [radius, height].
+// Fluting changes the silhouette, while the vertex tint shades recessed seams.
+function turned(profile, sides = 48, folds = 0, wave = 0) {
+  const mesh = new T.PlaneGeometry(1, 1, sides, profile.length - 1);
+  const v = mesh.attributes.position,
+    colors = [];
+  for (let i = 0; i < v.count; i++) {
+    const a = (2 * pi * (i % (sides + 1))) / sides,
+      [r, y, t = 1] = profile[Math.floor(i / (sides + 1))];
+    const k = Math.cos(folds * a),
+      radius = r * (1 + wave * k);
+    v.setXYZ(i, Math.sin(a) * radius, y, Math.cos(a) * radius);
+    const shade = t * (1 + wave * k * 2);
+    colors.push(shade, shade, shade);
   }
-  for (const s of both) {
-    ivy(p, s * 3.958, 4.898, 2.464, s > 0 ? 14 : 8);
-    ivy(p, s * 3.726, 4.921, 2.491, 4);
-    ivy(p, s * 1.498, 6.623, 3.283, 6);
-    box(p, 0x674537, s * 3.996, 2.406, 2.321, 0.11, 4.62, 0.11, "iron");
-    for (const y of [0.86, 2.462, 4.418]) pole(p, brass, s * 3.996, y, 2.321, 0.092, 0.105);
-  }
-  box(p, red, 0, 3.617, 1.85, 3.04, 7.397, 2.58, "brick");
-  for (const s of both)
-    for (let i = 0; i < 15; i++)
-      box(
-        p,
-        i % 2 ? 0xd2ae81 : 0xffdcaa,
-        1.402 * s,
-        0.262 + i * 0.447,
-        3.151,
-        i % 2 ? 0.309 : 0.446,
-        0.416,
-        0.213,
-        "stone",
-      );
-  for (const y of [0.284, 3.953, 6.64, 7.099]) box(p, cream, 0, y, 1.85, 3.334, 0.217, 2.843, "stone");
-  entry(p, 0, 3.198, 0x74442c);
-  plaque(p, "Waterloo", 0, 3.392, 3.27, 2.981, 0.712, 0x243241);
-  clock(p, 0, 5.335, 3.218, 1.041);
-  part(p, cone, slate, 0, 8.338, 1.85, 2.61, 2.365, 2.332, "shingles").rotation.y = pi / 4;
-  flag(p, 0, 9.792, 1.85, 0xf2ad24);
+  mesh.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
+  mesh.computeVertexNormals();
+  return mesh;
 }
+mats.enamel = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.24, roughness: 0.36 });
+const cap = turned(
+  [
+    [0, 1],
+    [0.11, 0.98],
+    [0.17, 0.76],
+    [0.28, 0.52],
+    [0.48, 0.32],
+    [0.78, 0.17],
+    [1, 0.095],
+    [1, 0.055],
+    [0.98, 0.02, 0.64],
+    [0.66, 0.02, 0.5],
+    [0, 0.09],
+  ],
+  80,
+  10,
+  0.045,
+);
+const edging = turned([
+  [0, 0.53],
+  [0.92, 0.53],
+  [0.99, 0.45],
+  [1, 0.17],
+  [0.99, -0.26],
+  [0.96, -0.45, 0.75],
+  [0.88, -0.5, 0.5],
+  [0, -0.5],
+]);
+function trim(p, c, x, y, z, r, h) {
+  return part(p, edging, c, x, y, z, r, h, r, "enamel");
+}
+function archivolt(p, x, y, z, r, b, depth, count = 11, col = cream) {
+  const step = pi / count;
+  const arc = new T.Shape();
+  arc.absarc(0, 0, r + b, 0, step - 0.043, false);
+  arc.absarc(0, 0, r, step - 0.043, 0, true);
+  arc.closePath();
+  const block = new T.ExtrudeGeometry(arc, {
+    depth,
+    bevelThickness: 0.022,
+    bevelSize: 0.015,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  for (let j = 0; j < count; j++) {
+    const key = j === Math.floor(count / 2);
+    part(p, block, key ? 0xffdf95 : col, x, y, z, key ? 1.05 : 1, key ? 1.05 : 1, key ? 1.2 : 1, "stone").rotation.z =
+      j * step + 0.0215;
+  }
+}
+function college(p) {
+  const red = 0xbd6049,
+    roofColor = 0x305272;
+  // Recess the two galleries; their corner bays are independent round towers.
+  box(p, red, 0, 2.35, -0.46, 8.18, 4.8, 3.96, "brick");
+  roof(p, 0, 4.71, -0.46, 9.12, 4.67, 1.89, roofColor);
+  for (const y of [0.33, 2.61, 4.52]) box(p, cream, 0, y, -0.46, 8.429, 0.22, 4.23, "stone");
+  for (const s of both) {
+    chimney(p, s * 3.28, 5.58, -1.16);
+    const wall = node(p, 4.101 * s, 0, -0.5);
+    wall.rotation.y = s * pi * 0.5;
+    for (const x of [-1.23, 0, 1.23]) for (const y of [1.51, 3.61]) windowBay(wall, x, y, 0, 0.8, 1.36);
+    windowBay(p, s * 2.22, 1.42, 1.52, 0.87, 1.54, cream, true);
+    planter(p, s * 2.22, 0.53, 1.85, 1.21);
+    box(p, 0xecaf2d, s * 2.25, 3.62, 1.744, 1, 1.9, 0.074);
+    box(p, 0x242942, s * 2.25, 3.64, 1.799, 0.897, 1.762, 0.054);
+    print(p, "W", s * 2.25, 3.692, 1.839, 0.8, 0.78, "#ffd456");
+    pole(p, brass, s * 2.25, 4.592, 1.813, 0.052, 1.23).rotation.z = pi / 2;
+    const bay = node(p, 3.774 * s, 0, 1.44);
+    pole(bay, red, 0, 2.46, 0, 1, 4.98, "brick");
+    for (const y of [0.23, 2.58, 4.77]) {
+      trim(bay, 0xdbad78, 0, y - 0.12, 0, 1.045, 0.13);
+      trim(bay, cream, 0, y, 0, 1.105, 0.18);
+    }
+    for (let j = -1; j <= 1; j++) {
+      const face = node(bay);
+      face.rotation.y = j * 0.96;
+      for (const y of [1.4, 3.65]) {
+        windowBay(face, 0, y, 0.96, 0.645, 1.32, cream, j === 0 || y < 2);
+        box(face, 0x815243, 0, y + 0.78, 1.041, 0.735, 0.12, 0.27, "wood");
+      }
+    }
+    part(bay, cap, roofColor, 0, 4.847, 0, 1.342, 2.034, 1.342, "enamel");
+    const lip = turned(
+      [
+        [0.982, 0.103],
+        [1.013, 0.093],
+        [1.013, 0.054],
+        [0.98, 0.045, 0.72],
+      ],
+      80,
+      10,
+      0.045,
+    );
+    part(bay, lip, brass, 0, 4.847, 0, 1.342, 2.034, 1.342, "enamel");
+    orb(bay, gold, 0, 6.94, 0, 0.116);
+    ivy(bay, s * 0.56, 4.78, 0.976, s > 0 ? 12 : 7);
+    ivy(bay, s * 0.73, 4.78, 0.85, 4);
+  }
+  box(p, red, 0, 3.47, 1.467, 3.27, 7.04, 3.414, "brick");
+  for (const y of [0.23, 3.974, 6.644, 6.97]) box(p, cream, 0, y, 1.5, 3.556, 0.22, 3.584, "stone");
+  for (const s of both) {
+    for (let i = 0; i < 15; i++)
+      box(p, i % 2 ? 0xe4bb83 : cream, s * 1.515, 0.28 + i * 0.441, 3.188, i % 2 ? 0.274 : 0.438, 0.416, 0.202, "stone");
+    ivy(p, s * 1.505, 6.73, 3.37, 6);
+    ivy(p, s * 1.329, 6.69, 3.411, 3);
+  }
+  // Vaulted portal with a deep, shadowed reveal and a leaded fanlight.
+  const portal = node(p, 0, 0, 3.214);
+  for (const s of both) {
+    const x = s * 1.006;
+    box(portal, 0x8e4c38, x, 1, 0.33, 0.33, 2, 0.86, "brick");
+    for (let j = 0; j < 5; j++) box(portal, cream, x, 0.21 + j * 0.382, 0.726, 0.291, 0.361, 0.322, "stone");
+    for (const y of [0.239, 1.894]) box(portal, 0xe8bb83, x, y, 0.716, 0.457, 0.278, 0.482, "stone");
+    box(portal, timber, s * 0.423, 1.041, 0.114, 0.832, 1.943, 0.28, "wood");
+    box(portal, 0x372c36, s * 0.43, 1.464, 0.268, 0.677, 0.864, 0.088);
+    for (let j = -1; j <= 1; j++) box(portal, 0x42738b, s * 0.43 + j * 0.212, 1.461, 0.31, 0.179, 0.726, 0.048, "glass");
+    box(portal, 0x623829, s * 0.423, 0.661, 0.262, 0.59, 0.549, 0.07, "wood");
+    orb(portal, brass, s * 0.104, 0.994, 0.36, 0.072);
+    lantern(portal, s * 1.447, 2.278, 0.273);
+  }
+  const fan = new T.CircleGeometry(0.924, 36, 0, pi);
+  part(portal, fan, 0x356271, 0, 1.945, 0.223, 1, 1, 1, "glass");
+  for (let j = 1; j < 8; j++) {
+    const a = (j * pi) / 8;
+    beam(portal, brass, [0, 1.945, 0.258], [0.87 * Math.cos(a), 1.945 + 0.87 * Math.sin(a), 0.258], 0.045, 0.05, "iron");
+  }
+  archivolt(portal, 0, 1.945, 0.052, 0.857, 0.289, 0.711, 13);
+  for (let i = 0; i < 3; i++)
+    box(portal, 0xdbb895, 0, 0.034 + i * 0.1, 1.41 - i * 0.315, 2.771 - i * 0.193, 0.182, 0.705, "stone");
+  plaque(p, "Waterloo", 0, 3.583, 3.669, 3.47, 0.689, 0x18334a);
+  clock(p, 0, 5.319, 3.286, 1.135);
+  // Bell chamber and a fluted ogee spire.
+  trim(p, roofColor, 0, 7.159, 1.5, 1.85, 0.21);
+  pole(p, 0x29374a, 0, 7.518, 1.5, 1.246, 0.84);
+  for (let j = 0; j < 12; j++) {
+    const a = (j * pi) / 6;
+    pole(p, cream, Math.sin(a) * 1.307, 7.574, 1.5 + Math.cos(a) * 1.307, 0.102, 0.817, "stone");
+  }
+  trim(p, brass, 0, 7.877, 1.5, 1.724, 0.18);
+  part(p, cap, roofColor, 0, 7.84, 1.5, 1.982, 2.086, 1.982, "enamel");
+  flag(p, 0, 9.864, 1.5, 0xf8a91c);
+}
+mats.copper = new T.MeshStandardMaterial({ roughness: 0.39, metalness: 0.41 });
+mats.copper.onBeforeCompile = (shader) => {
+  shader.vertexShader =
+    "varying vec3 copperPoint;\n" +
+    shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n copperPoint=position;");
+  shader.fragmentShader =
+    "varying vec3 copperPoint;\n" +
+    shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `
+  #include <color_fragment>
+  float worn = 1.-smoothstep(.03,.26,copperPoint.z+.034*sin(28.*copperPoint.y));
+  float seams = smoothstep(.32,.5,abs(fract((copperPoint.y-1.17)/.397+.5)-.5));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.235,.188),worn*.63);
+  diffuseColor.rgb*=1.-.24*seams;
+  `,
+    );
+};
 function observatory(p) {
   const navy = 0x2d557b,
     copper = 0xd27945;
   box(p, 0xffc88c, 0, 1.941, 0, 7.56, 4, 4.47, "stone");
   for (const y of [0.24, 3.87, 4.226]) box(p, navy, 0, y, 0, 7.874, 0.298, 4.78);
   for (const s of both) {
-    windowBay(p, s * 2.426, 1.94, 2.225, 1.574, 2.084, navy, true);
+    windowBay(p, s * 2.426, 1.94, 2.225, 1.574, 2.084, navy, s === 1);
     awning(p, s * 2.426, 3.172, 2.334, 2.129, navy);
     planter(p, s * 2.426, 0.756, 2.57, 1.83);
     const wall = node(p, s * 3.78, 0, 0);
     wall.rotation.y = (s * pi) / 2;
-    for (const x of [-1.19, 1.19]) windowBay(wall, x, 1.938, 0, 1.57, 2.064, navy, true);
+    for (const x of [-1.19, 1.19]) windowBay(wall, x, 1.938, 0, 1.57, 2.064, navy, s === 1);
   }
   entry(p, 0, 2.324, navy);
   plaque(p, "Vision Spatial", 0, 3.412, 2.697, 3.99, 0.702, navy);
-  pole(p, navy, 0, 4.673, 0, 2.55, 0.814);
-  for (let i = 0; i < 24; i++) {
-    const a = (i * pi) / 12;
-    box(p, brass, 2.525 * Math.sin(a), 4.706, 2.525 * Math.cos(a), 0.098, 0.797, 0.127, "iron").rotation.y = a;
+  // The rotating dome runs on a captured rail. Two cut shells leave a
+  // north-south opening for the telescope and its elevating cradle.
+  trim(p, 0x1b3645, 0, 4.47, 0, 2.939, 0.253);
+  trim(p, 0x669c91, 0, 4.61, 0, 2.872, 0.122);
+  trim(p, navy, 0, 4.886, 0, 2.731, 0.481);
+  trim(p, brass, 0, 5.172, 0, 2.855, 0.192);
+  const carriage = node(p, 0, 5.249, 0);
+  carriage.rotation.y = -0.418;
+  for (let i = 0; i < 32; i++) {
+    const a = (i * pi) / 16;
+    const shoe = node(carriage);
+    shoe.rotation.y = a;
+    box(shoe, 0x588c94, 0, -0.392, 2.709, 0.441, 0.319, 0.129, "iron");
+    orb(shoe, cream, 0, -0.39, 2.791, 0.044);
+    if (i % 2 === 0) {
+      pole(shoe, navy, 0, -0.506, 3.019, 0.042, 0.849);
+      orb(shoe, brass, 0, -0.083, 3.019, 0.063);
+    }
   }
-  part(p, dome, copper, 0, 5.023, 0, 2.623, 2.574, 2.623, "iron");
-  for (const y of [5.045, 5.78, 6.643]) pole(p, 0xf5a657, 0, y, 0, Math.sqrt(2.66 ** 2 - (y - 5) ** 2), 0.093);
-  // Standing seams around the segmented copper dome.
-  const seam = new T.TorusGeometry(2.636, 0.036, 6, 18, pi * 0.5);
-  for (let i = 0; i < 16; i++) part(p, seam, 0x91512d, 0, 5.024, 0, 1, 0.984, 1, "iron").rotation.y = (i * pi) / 8;
-  const scope = node(p, 0, 6.304, 1.28);
-  scope.rotation.set(pi / 2 - 0.37, -0.418, 0, "YXZ");
-  pole(scope, navy, 0, 1.545, 0, 0.568, 3.08);
-  for (const y of [0.9, 1.981, 2.786, 3.1]) pole(scope, brass, 0, y, 0, 0.669, 0.204);
-  pole(scope, 0x263345, 0, 3.18, 0, 0.555, 0.064);
+  trim(p, navy, 0, 4.401, 0, 3.21, 0.157);
+  const guard = new T.TorusGeometry(3.02, 0.048, 6, 64);
+  for (const y of [-0.111, -0.391]) part(carriage, guard, brass, 0, y, 0, 1, 1, 1, "iron").rotation.x = pi / 2;
+  const shell = new T.SphereGeometry(2.73, 48, 20, 0, pi, 0, 1.221);
+  const hoop = new T.TorusGeometry(2.603, 0.091, 8, 52, pi);
+  const band = new T.TorusGeometry(2.61, 0.027, 6, 42, pi);
+  part(carriage, dome, 0x1c2d41, 0, 0, 0, 2.457, 2.421, 2.457, "iron");
+  for (const s of both) {
+    part(carriage, shell, copper, 0, 0, 0, 1, 1, 1, "copper").rotation.set(-pi / 2, 0, (-s * pi) / 2);
+    part(carriage, hoop, 0x613b30, s * 0.939, 0, 0, 1, 1, 1, "iron").rotation.y = pi / 2;
+    part(carriage, hoop, 0xe5a252, s * 0.896, 0.036, 0, 1, 1, 1, "iron").rotation.y = pi / 2;
+    for (let i = 0; i < 4; i++) {
+      const x = 1.17 + i * 0.397,
+        r = Math.sqrt(2.74 ** 2 - x * x) / 2.61;
+      part(carriage, band, 0x975539, x * s, 0, 0, r, r, 1, "iron").rotation.y = pi / 2;
+    }
+    for (let i = 1; i < 12; i++) {
+      const a = (i * pi) / 12;
+      orb(carriage, cream, s * 0.92, Math.sin(a) * 2.725, Math.cos(a) * 2.692, 0.044);
+    }
+    pole(carriage, 0x21546a, s * 0.715, 1.041, 2.121, 0.487, 0.207).rotation.z = pi / 2;
+    pole(carriage, brass, s * 0.824, 1.041, 2.121, 0.298, 0.123).rotation.z = pi / 2;
+  }
+  const scope = node(carriage, 0, 1.041, 2.121);
+  scope.rotation.x = pi / 2 - 0.401;
+  trim(scope, 0x203b58, 0, 0.618, 0, 0.626, 2.252);
+  trim(scope, 0x49798b, 0, 0.532, 0, 0.667, 0.785);
+  for (const y of [0.063, 0.977, 1.394, 1.852]) trim(scope, brass, 0, y, 0, 0.718, 0.132);
+  for (const s of both) {
+    pole(scope, 0xffc06e, s * 0.552, 0.876, 0.405, 0.057, 1.64);
+    box(scope, slate, s * 0.571, 1.028, 0.416, 0.158, 0.19, 0.16, "iron");
+  }
+  const hood = turned([
+    [0.01, 3.18],
+    [0.578, 3.18],
+    [0.677, 3.212],
+    [0.778, 3.184],
+    [0.794, 3.094],
+    [0.772, 3.027],
+    [0.746, 2.909],
+    [0.729, 2.763],
+    [0.663, 2.601],
+    [0.569, 2.491],
+    [0.434, 2.486],
+  ]);
+  part(scope, hood, navy, 0, -1.065, 0, 1, 1, 1, "enamel");
+  trim(scope, brass, 0, 2.066, 0, 0.817, 0.164);
+  const bezel = node(scope, 0, -1.613, 0);
+  bezel.scale.setScalar(1.187);
+  pole(bezel, 0x263345, 0, 3.18, 0, 0.555, 0.064);
   const optic = paint(256, 256, (c) => {
     const sky = c.createLinearGradient(65, 12, 147, 249);
     for (const [k, color] of [
@@ -594,16 +800,16 @@ function observatory(p) {
   const lens = new T.Mesh(new T.CircleGeometry(0.455, 48), new T.MeshBasicMaterial({ map: optic }));
   lens.position.set(0, 3.242, 0);
   lens.rotation.x = -pi / 2;
-  scope.add(lens);
+  bezel.add(lens);
   for (const [r, c] of [
     [0.647, 0x513c30],
     [0.551, 0x79532e],
     [0.463, 0xe1b060],
   ]) {
-    part(scope, ring, c, 0, 3.22, 0, r, r, 0.34, "iron").rotation.x = pi / 2;
+    part(bezel, ring, c, 0, 3.22, 0, r, r, 0.34, "iron").rotation.x = pi / 2;
   }
   for (let i = 0; i < 8; i++)
-    orb(scope, cream, 0.549 * Math.cos((i * pi) / 4), 3.266, 0.549 * Math.sin((i * pi) / 4), 0.029);
+    orb(bezel, cream, 0.549 * Math.cos((i * pi) / 4), 3.266, 0.549 * Math.sin((i * pi) / 4), 0.029);
 }
 function studio(p) {
   const lilac = 0x64529b;
@@ -616,7 +822,6 @@ function studio(p) {
       for (const x of [-1.065, 1.065]) windowBay(side, x, 0, 0, 1.653, 1.432, lilac);
     }
     planter(p, s * 2.285, 0.641, 2.643, 2.143);
-    planter(p, s * 2.285, 2.801, 2.643, 2.143);
   }
   for (const y of [0.147, 2.526, 4.74]) {
     part(p, soft, lilac, 0, y, 0, 8.039, 0.273, 5.286);
@@ -625,15 +830,40 @@ function studio(p) {
   part(p, soft, lilac, 0, 2.866, 0.197, 2.767, 5.983, 4.915);
   // Dark photovoltaic glass and raised metal frames on the studio roof.
   for (const s of both) {
-    const panel = node(p, s * 2.723, 5.13, 0);
-    panel.rotation.x = 0.185;
+    const panel = node(p, s * 2.723, 5.742, 0);
+    panel.rotation.x = 0.269;
     box(panel, slate, 0, 0, 0, 1.862, 0.232, 3.317, "iron");
     for (let i = 0; i < 4; i++)
       for (let j = 0; j < 7; j++)
         box(panel, 0x21466f, (i - 1.5) * 0.446, 0.146, (j - 3) * 0.453, 0.415, 0.06, 0.418, "glass");
   }
-  entry(p, 0, 2.705, slate);
-  plaque(p, "eSSENTIAL", 0, 3.436, 2.752, 3.41, 0.702, lilac);
+  // Glazed corner bays with a continuous curved curtain wall and sun fins.
+  for (const s of both) {
+    const bay = node(p, 2.902 * s, 0, 1.381);
+    for (const y of [1.401, 3.628]) {
+      pole(bay, lilac, 0, y, 0, 1.058, 2.024);
+      pole(bay, 0x4989aa, 0, y, 0, 1.083, 1.694, "glass");
+      for (let i = 0; i < 7; i++) {
+        const a = (i * pi) / 10;
+        pole(bay, cream, s * 1.087 * Math.sin(a), y, 1.087 * Math.cos(a), 0.045, 1.789);
+      }
+      for (const h of [-0.867, 0.863]) trim(bay, cream, 0, y + h, 0, 1.147, 0.097);
+    }
+    for (let j = 0; j < 3; j++) trim(bay, lilac, 0, 4.319 + j * 0.163, 0, 1.269, 0.066);
+    for (const z of [-1.175, 1.175]) {
+      beam(p, slate, [s * 3.266, 4.866, z], [s * 3.266, 5.645 - z * 0.26, z], 0.092, 0.103, "iron");
+      beam(p, slate, [s * 2.088, 4.866, z], [s * 3.266, 5.645 - z * 0.26, z], 0.081, 0.093, "iron");
+    }
+  }
+  entry(p, 0, 2.705, slate, false);
+  part(p, soft, lilac, 0, 2.906, 3.443, 3.676, 0.218, 1.906, "iron");
+  part(p, soft, cream, 0, 2.971, 3.445, 3.748, 0.134, 1.931);
+  for (const s of both) {
+    beam(p, 0x8b99ad, [s * 1.532, 3.833, 2.453], [s * 1.532, 3.018, 4.122], 0.067, 0.064, "iron");
+    box(p, 0x8bc5b7, s * 1.476, 2.815, 3.432, 0.122, 0.043, 1.453, "glow");
+  }
+
+  plaque(p, "eSSENTIAL", 0, 3.49, 2.812, 3.41, 0.702, lilac);
   pole(p, 0x276abb, 0, 4.904, 2.698, 0.905, 0.153).rotation.x = pi / 2;
   part(p, ring, cream, 0, 4.904, 2.803, 0.826, 0.826, 0.64);
   orb(p, cream, 0, 5.282, 2.876, 0.143);
@@ -648,7 +878,9 @@ function studio(p) {
 }
 function carton(p, x, y, z, s) {
   box(p, 0xd39353, x, y + s * 0.5, z, s, s, s, "wood");
-  box(p, 0x135b9f, x, y + s * 0.5, z, s * 0.246, s + 0.016, s + 0.015);
+  box(p, s > 0.7 ? 0x215284 : 0xefd199, x, y + s * 0.5, z, s * 0.246, s + 0.016, s + 0.015);
+  for (let i = 0; i < 5; i++)
+    box(p, slate, x - s * (0.341 - 0.037 * i), y + s * 0.701, z + s * 0.508 + 0.019, s * 0.017, s * 0.098, 0.01);
   box(p, cream, x - s * 0.267, y + s * 0.692, z + s * 0.508, s * 0.266, s * 0.188, 0.029);
 }
 function depot(p) {
@@ -663,16 +895,53 @@ function depot(p) {
   box(trolley, gold, 0, 0.218, 0.313, 0.902, 0.114, 0.784);
   carton(trolley, 0, 0.281, 0.38, 0.685);
   carton(trolley, 0, 0.968, 0.38, 0.609);
-  box(p, 0xbb6649, 0, 2.127, 0, 8.034, 4.349, 4.75, "brick");
+  // Cut the centre bay all the way through the front wall.
+  for (const s of both) box(p, 0xb9664a, s * 2.613, 2.127, 0, 2.812, 4.35, 4.75, "brick");
+  box(p, 0x744336, 0, 3.62, 0, 2.518, 1.4, 4.75, "brick");
+  box(p, 0x293144, 0, 1.56, -2.3, 2.55, 3.26, 0.165);
+  box(p, slate, 0, 0.06, 1, 2.48, 0.147, 6.48, "iron");
+  for (const y of [0.264, 1.206, 2.043]) {
+    box(p, brass, 0, y, 0.177, 2.369, 0.089, 0.914, "iron");
+    for (let j = 0; j < 3; j++) carton(p, 0.679 * (j - 1), y + 0.054, 0.159, 0.552 + 0.084 * Math.sin(j * 4 + y * 2));
+  }
+  for (const s of both) box(p, navy, s * 1.097, 1.434, 0.494, 0.079, 2.834, 0.132, "iron");
+  for (let j = 0; j < 16; j++) {
+    const z = 1.193 + j * 0.217;
+    pole(p, j % 3 ? 0x96b6c7 : 0x678494, 0, 0.703, z, 0.104, 1.261).rotation.z = pi / 2;
+    for (const s of both) orb(p, 0x8e542e, s * 0.738, 0.708, z, 0.046);
+  }
+  for (const s of both) {
+    box(p, gold, s * 0.674, 0.632, 2.826, 0.121, 0.251, 3.589, "iron");
+    for (const z of [1.32, 2.723, 4.338]) {
+      box(p, 0x47647c, s * 0.608, 0.333, z, 0.125, 0.668, 0.163, "iron");
+      box(p, slate, s * 0.608, 0.094, z, 0.195, 0.153, 0.215);
+    }
+  }
+  carton(p, -0.123, 0.809, 3.599, 0.82);
+  carton(p, 0.143, 0.809, 2.082, 0.584);
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 2.646;
     box(p, slate, x, 4.669, 0, 2.61, 0.994, 4.6, "iron");
-    windowBay(p, x, 4.695, 2.281, 2.325, 0.552, navy, true);
+    windowBay(p, x, 4.695, 2.281, 2.325, 0.552, navy, i === 0);
     box(p, navy, x, 5.32, 0, 2.94, 0.27, 5.104, "iron").rotation.z = 0.136;
-    box(p, navy, x, 1.725, 2.413, 2.46, 3.39, 0.18, "iron");
-    for (let j = 0; j < 11; j++) box(p, 0x7291a4, x, 0.224 + j * 0.246, 2.56, 2.135, 0.216, 0.144, "iron");
-    print(p, "0" + (i + 1), x, 3.1, 2.526, 1.1, 0.477);
-    for (const s of both) pole(p, gold, x + s * 0.996, 0.46, 2.971, 0.09, 0.92);
+    for (let k = -2; k <= 2; k++) box(p, 0x45647a, x + 0.518 * k, 5.46 + 0.071 * k, 0, 0.044, 0.059, 5.074, "iron");
+    box(p, navy, x, 3.102, 2.446, 2.461, 0.664, 0.399, "iron");
+    if (i !== 1) box(p, navy, x, 1.431, 2.42, 2.35, 2.862, 0.168);
+    for (let j = i === 1 ? 9 : 0; j < 11; j++) {
+      const y = 0.224 + j * 0.246;
+      box(p, 0x628097, x, y, 2.56, 2.135, 0.213, 0.133, "iron");
+      box(p, 0x91aabd, x, y + 0.067, 2.638, 2.085, 0.043, 0.046, "iron");
+    }
+    print(p, "0" + (i + 1), x, 3.163, 2.656, 1.22, 0.516);
+    box(p, 0xffdb85, x, 2.83, 2.741, 0.868, 0.079, 0.103, "glow");
+    for (const s of both) {
+      const k = x + s * 1.135;
+      box(p, navy, k, 1.492, 2.537, 0.222, 3.015, 0.367, "iron");
+      box(p, 0xa0a9ae, k, 2.124, 2.722, 0.059, 1.563, 0.064, "iron");
+      box(p, 0x192333, k, 0.639, 2.783, 0.244, 1.365, 0.229);
+      for (let j = 0; j < 4; j++) box(p, gold, k, 0.205 + j * 0.316, 2.911, 0.256, 0.134, 0.056).rotation.z = -s * 0.43;
+      orb(p, i === 1 ? 0x89ffb2 : 0xff6538, x + s * 0.889, 3.12, 2.691, 0.079, 0.079, 0.058, "glow");
+    }
   }
   for (const x of [-2.676, 2.654]) {
     box(p, 0x566572, x, 5.654, -0.93, 1.374, 0.605, 1.155, "iron");
@@ -695,66 +964,169 @@ function depot(p) {
   for (let i = 0; i < 5; i++) carton(p, -3.026 + (i % 3) * 0.831, Math.floor(i / 3) * 0.814, 3.741, 0.815);
   carton(p, 2.556, 0, 3.78, 1.176);
 }
+function deliveryBike(p) {
+  const b = node(p, -2.68, 0.05, 4.04);
+  b.rotation.y = 0.406;
+  for (const s of both) {
+    const x = s * 0.771;
+    part(b, ring, 0x273141, x, 0.462, 0, 0.415, 0.415, 0.634);
+    part(b, ring, cream, x, 0.462, 0, 0.368, 0.368, 0.392, "iron");
+    for (let k = 0; k < 7; k++) {
+      const a = (k * pi) / 7;
+      box(b, 0xa6b1b2, x, 0.462, 0, 0.723, 0.015, 0.018, "iron").rotation.z = a;
+    }
+    pole(b, brass, x, 0.462, 0, 0.083, 0.236).rotation.x = pi / 2;
+  }
+  const red = 0xcf3c2f;
+  for (const [x, y, u, v] of [
+    [-0.77, 0.464, -0.217, 1.071],
+    [-0.77, 0.464, 0, 0.391],
+    [0, 0.391, 0.477, 0.938],
+    [-0.199, 1.151, 0, 0.391],
+    [0.77, 0.464, 0.396, 1.337],
+    [-0.155, 0.858, 0.475, 1.061],
+  ]) {
+    beam(b, red, [x, y, 0.074], [u, v, 0.074], 0.073, 0.079, "iron");
+  }
+  part(b, ring, slate, 0, 0.393, 0.16, 0.176, 0.176, 0.39, "iron");
+  part(b, soft, 0x563a30, -0.214, 1.148, 0, 0.406, 0.133, 0.293);
+  pole(b, slate, 0.394, 1.312, 0, 0.041, 0.632).rotation.x = pi / 2;
+  box(b, timber, 0.801, 1.186, 0, 0.609, 0.402, 0.581, "wood");
+  for (let j = 0; j < 3; j++) box(b, 0xe1954a, 0.801, 1.052 + j * 0.148, 0, 0.662, 0.091, 0.635, "wood");
+  for (const s of both) box(b, cream, 0.805 + 0.106 * s, 1.407, 0, 0.294, 0.296, 0.371).rotation.z = -s * 0.224;
+}
 function post(p) {
-  const teal = 0x00796c;
-  box(p, 0xffdfa5, 0, 2.202, 0, 7.428, 4.444, 4.519, "plaster");
-  roof(p, 0, 4.436, 0, 8.387, 5.662, 2.337, teal);
-  chimney(p, 2.555, 5.867, -0.255);
+  const teal = 0x087567;
+  box(p, 0xffdfa5, 0, 2.114, 0, 7.82, 4.325, 4.619, "plaster");
+  for (const y of [0.244, 3.284, 4.188]) box(p, teal, 0, y, 0, 8.037, 0.225, 4.811, "wood");
+  // Curved standing seam roof and a glazed arched transom.
+  const barrel = new T.CylinderGeometry(1, 1, 1, 48, 1, false, -pi * 0.5, pi);
+  part(p, barrel, teal, 0, 4.29, 0.013, 4.296, 5.52, 2.025, "iron").rotation.x = -pi / 2;
+  const rim = new T.TorusGeometry(1, 0.023, 8, 48, pi);
+  for (let j = 0; j < 8; j++)
+    part(p, rim, j === 7 ? cream : 0x17484a, 0, 4.29, -2.764 + j * 0.79, 4.284, 2.071, 2.14, "iron");
+  const glass = new T.CircleGeometry(1, 54, 0, pi);
+  part(p, glass, 0x214758, 0, 4.263, 2.797, 3.928, 1.869, 1, "glass");
+  for (let i = 1; i < 14; i++) {
+    const a = (i * pi) / 14;
+    beam(p, brass, [0, 4.28, 2.861], [3.953 * Math.cos(a), 4.28 + 1.84 * Math.sin(a), 2.861], 0.072, 0.082, "iron");
+  }
+  part(p, rim, brass, 0, 4.276, 2.858, 3.931, 1.872, 1.512, "iron");
+  box(p, teal, 0, 4.208, 2.686, 8.521, 0.205, 0.734, "wood");
   for (const s of both) {
-    for (const y of [0.416, 3.012, 4.267]) box(p, teal, 0, y, 0, 7.642, 0.218, 4.681, "wood");
-    windowBay(p, 2.326 * s, 1.745, 2.265, 1.769, 1.674, teal, true);
-    planter(p, 2.33 * s, 0.801, 2.569, 1.966);
-    awning(p, 2.33 * s, 2.897, 2.461, 2.192, teal);
-    const wall = node(p, s * 3.721, 0, 0);
+    const wall = node(p, s * 3.911, 0, 0);
     wall.rotation.y = (s * pi) / 2;
-    for (const x of [-1.134, 1.134]) windowBay(wall, x, 1.989, 0, 1.651, 2.216, teal, true);
+    for (const x of [-1.134, 1.134]) windowBay(wall, x, 1.989, 0, 1.651, 2.216, teal, s === 1);
+    const x = 2.514 * s;
+    if (s === 1) {
+      windowBay(p, x, 1.73, 2.315, 1.899, 1.922, teal, true);
+      planter(p, x, 0.638, 2.687, 2.166);
+    } else {
+      box(p, 0x432e2d, x, 1.85, 2.334, 2.329, 2.082, 0.263, "wood");
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 4; j++) {
+          const dx = x + (i - 1.5) * 0.529,
+            y = 1.132 + j * 0.484;
+          box(p, (j + i) % 3 ? teal : 0x38907b, dx, y, 2.479, 0.506, 0.457, 0.129);
+          box(p, brass, dx, y + 0.073, 2.559, 0.279, 0.085, 0.034, "iron");
+          orb(p, cream, dx, y - 0.094, 2.574, 0.037);
+        }
+      box(p, timber, x, 0.866, 2.562, 2.526, 0.187, 0.722, "wood");
+    }
+    pole(p, teal, s * 3.901, 1.68, 3.448, 0.109, 3.38);
+    for (const y of [0.233, 2.879, 3.194]) trim(p, brass, s * 3.901, y, 3.448, 0.174, 0.119);
+    beam(p, teal, [s * 3.901, 2.364, 3.448], [s * 3.249, 3.123, 3.448], 0.131, 0.15);
+    ivy(p, s * 3.821, 4.279, 2.707, s > 0 ? 5 : 8);
   }
-  for (const s of both) {
-    ivy(p, s * 3.477, 4.329, 2.522, s > 0 ? 7 : 10);
-    ivy(p, s * 3.197, 4.336, 2.543, 4);
+  box(p, teal, 0, 3.163, 2.916, 8.325, 0.194, 1.767, "iron");
+  for (let j = 0; j < 23; j++) {
+    const x = (j - 11) * 0.359,
+      c = j % 2 ? 0xffebbb : 0x219581;
+    box(p, c, x, 3.212, 3.212, 0.361, 0.124, 1.675).rotation.x = 0.133;
+    part(p, newValance, c, x, 3.087, 4.028, 0.178, 0.094, 0.258).rotation.x = pi / 2;
   }
-  entry(p, 0, 2.348, teal);
-  plaque(p, "GoDaddy", 0, 3.693, 2.517, 3.902, 0.863, teal);
-  box(p, teal, 0, 5.082, 1.183, 2.533, 1.914, 2.568, "wood");
-  roof(p, 0, 5.993, 1.17, 3.137, 3.078, 0.845, 0x245869);
-  box(p, cream, 0, 5.073, 2.527, 1.714, 1.099, 0.19);
-  for (const s of both) beam(p, teal, [0, 5, 2.657], [s * 0.789, 5.481, 2.657], 0.095, 0.061);
-  orb(p, 0xc94535, 0, 4.997, 2.697, 0.172, 0.172, 0.091);
-  pole(p, 0xb6382d, 2.986, 0.879, 3.773, 0.378, 1.744);
-  pole(p, slate, 2.986, 0.164, 3.773, 0.455, 0.252);
-  orb(p, 0xe1463a, 2.986, 1.765, 3.773, 0.439, 0.192, 0.439);
-  box(p, slate, 2.986, 1.393, 4.128, 0.433, 0.093, 0.073);
+  entry(p, 0, 2.352, teal);
+  plaque(p, "GoDaddy", 0, 3.789, 3.294, 4.139, 0.902, teal);
+  box(p, cream, 0, 5.012, 2.917, 1.932, 1.218, 0.192);
+  for (const s of both) beam(p, teal, [0, 4.979, 3.038], [s * 0.893, 5.49, 3.038], 0.093, 0.062);
+  orb(p, 0xc94535, 0, 4.973, 3.091, 0.18, 0.18, 0.093);
+  const letter = node(p, 2.598, 0, 4.193);
+  trim(letter, 0xc7382b, 0, 0.969, 0, 0.392, 1.779);
+  trim(letter, slate, 0, 0.153, 0, 0.463, 0.29);
+  for (const y of [0.364, 1.314, 1.797]) trim(letter, brass, 0, y, 0, 0.408, 0.064);
+  trim(letter, 0xa32926, 0, 1.831, 0, 0.471, 0.111);
+  orb(letter, 0xdf413b, 0, 1.89, 0, 0.431, 0.221, 0.431);
+  box(letter, slate, 0, 1.554, 0.376, 0.479, 0.128, 0.086);
+  box(letter, cream, 0, 1.012, 0.399, 0.32, 0.396, 0.059);
+  for (let j = 0; j < 4; j++) box(letter, slate, 0, 1.104 - 0.059 * j, 0.436, 0.214, 0.014, 0.014);
+  deliveryBike(p);
 }
+const newValance = new T.CylinderGeometry(1, 1, 1, 16, 1, false, -pi / 2, pi);
 function lodge(p) {
-  const coral = 0xd54d45;
-  box(p, 0xffb575, 0, 2.65, 0, 8.036, 5.444, 4.621, "wood");
-  roof(p, 0, 5.303, 0, 9.091, 5.74, 2.534, coral);
+  const coral = 0xc74936,
+    cedar = 0x864126,
+    chocolate = 0x542b22;
+  box(p, 0xe5ac77, 0, 2.688, -0.296, 8.174, 5.439, 4.469, "wood");
+  for (let i = 0; i < 16; i++)
+    box(p, i % 2 ? 0xcd8151 : 0xb96943, 0, i * 0.333 + 0.191, 1.987, 8.231, 0.322, 0.206, "wood");
+  roof(p, 0, 5.307, 0.097, 9.429, 5.827, 2.369, coral);
+  chimney(p, 3.382, 6.384, -0.89);
+  // A cross gable, trussed central portal and two recessed loggia bays.
+  box(p, cedar, 0, 3.243, 2.01, 3.056, 6.582, 2.645, "wood");
+  roof(p, 0, 6.447, 2.239, 4.518, 4.552, 2.082, coral);
   for (const s of both) {
-    chimney(p, s * 3.226, 6.76, -0.14);
-    for (const y of [1.484, 4.043]) windowBay(p, s * 2.769, y, 2.302, 1.608, 1.733, cream, true);
-    for (const x of [1.696, 3.853]) box(p, timber, s * x, 2.69, 2.413, 0.214, 5.4, 0.252, "wood");
-    planter(p, s * 2.77, 3.143, 3.62, 1.829);
-    planter(p, s * 2.77, 0.498, 2.656, 1.843);
-    const wall = node(p, s * 4.021, 0, 0);
+    const y = s === 1 ? 5.428 : 5.079;
+    for (const h of [1.46, 4.011]) windowBay(p, s * 2.822, h, 2.089, 1.724, 1.791, cream, s === 1 || h > 3);
+    const wall = node(p, s * 4.092, 0, -0.284);
     wall.rotation.y = (s * pi) / 2;
-    for (const x of [-1.174, 1.174]) for (const y of [1.48, 4.047]) windowBay(wall, x, y, 0, 1.563, 1.729, cream, true);
+    for (const x of [-1.168, 1.168]) for (const h of [1.48, 4.047]) windowBay(wall, x, h, 0, 1.563, 1.729, cream, h < 2);
+    for (const x of [1.729, 4.024]) {
+      box(p, chocolate, s * x, y / 2, 3.584, 0.258, y, 0.267, "wood");
+      box(p, 0xb1a090, s * x, 0.396, 3.584, 0.461, 0.813, 0.476, "stone");
+      for (const h of [0.819, 2.453, 2.921, 4.787]) box(p, cedar, s * x, h, 3.584, 0.332, 0.15, 0.367, "wood");
+      for (const h of [2.447, y - 0.086]) {
+        beam(p, cedar, [s * x, h - 0.719, 3.589], [s * (x + (x < 3 ? 0.661 : -0.661)), h, 3.589], 0.139, 0.151);
+        orb(p, brass, s * x, h - 0.457, 3.732, 0.047);
+      }
+    }
+    box(p, chocolate, s * 2.913, 2.595, 2.971, 2.866, 0.226, 2.09, "wood");
+    for (let j = 0; j < 9; j++) box(p, cream, s * (1.889 + j * 0.249), 3.131, 3.845, 0.109, 0.901, 0.104, "wood");
+    for (const h of [2.827, 3.571]) box(p, cedar, s * 2.916, h, 3.854, 2.755, 0.143, 0.179, "wood");
+    planter(p, s * 2.956, 3.24, 3.963, 1.89);
+    for (let j = 0; j < 4; j++) box(p, cedar, s * (1.922 + 0.577 * j), 2.37, 3.174, 0.201, 0.247, 2.053, "wood");
+    const r = node(p, s * 3.024, y + 0.128, 2.956);
+    r.rotation.z = -s * 0.219;
+    box(r, chocolate, 0, -0.079, 0, 3.122, 0.299, 2.882, "wood");
+    box(r, coral, 0, 0.164, 0, 3.303, 0.263, 2.907, "shingles");
+    box(r, cream, 0, 0.042, 1.443, 3.347, 0.188, 0.195, "wood");
+    for (let j = -3; j <= 3; j++) box(r, 0x862f21, j * 0.461, 0.281, 0, 0.071, 0.086, 2.954, "iron");
+    box(p, chocolate, s * 1.412, 3.421, 3.478, 0.201, 6.091, 0.256, "wood");
+    for (let j = 0; j < 8; j++) box(p, 0xb46638, s * 1.532, 3.881 + j * 0.304, 3.481, 0.319, 0.171, 0.275, "wood");
+    beam(p, cream, [0, 8.192, 4.229], [s * 1.892, 6.401, 4.229], 0.147, 0.176);
+    beam(p, chocolate, [s * 1.393, 6.16, 3.497], [s * 0.073, 6.963, 3.497], 0.159, 0.222);
+    box(p, cedar, s * 1.379, 1.414, 4.191, 0.264, 2.857, 0.241, "wood");
+    box(p, 0xbe9670, s * 1.379, 0.417, 4.191, 0.393, 0.865, 0.397, "stone");
+    beam(p, cedar, [s * 1.379, 2.134, 4.172], [s * 0.903, 2.862, 4.172], 0.151, 0.184);
   }
-  box(p, timber, 0, 2.827, 2.885, 8.364, 0.245, 1.459, "wood");
-  for (let i = -13; i <= 13; i++) box(p, cream, i * 0.311, 3.348, 3.456, 0.077, 0.951, 0.097, "wood");
-  box(p, timber, 0, 3.824, 3.476, 8.453, 0.126, 0.153, "wood");
-  box(p, cream, 0, 3.122, 2.057, 3.296, 6.4, 3.436, "plaster");
-  roof(p, 0, 6.324, 2.044, 4.125, 4.193, 1.687, coral);
-  entry(p, 0, 3.772, coral);
-  plaque(p, "Asana", 0, 3.533, 3.936, 3.642, 0.843, 0x373146);
+  box(p, cream, 0, 6.432, 4.189, 4.194, 0.178, 0.258, "wood");
+  for (let j = -6; j <= 6; j++) {
+    const y = 6.259 + 0.129 * (j / 6) ** 2;
+    box(p, slate, j * 0.304, y + 0.063, 4.233, 0.312, 0.033, 0.035).rotation.z = (0.134 * j) / 6;
+    orb(p, j % 3 ? 0xffdb78 : 0xff8b53, j * 0.304, y - 0.018, 4.233, 0.053, 0.079, 0.053, "glow");
+  }
+  entry(p, 0, 3.397, coral);
+  box(p, chocolate, 0, 2.944, 3.904, 3.482, 0.209, 1.663, "wood");
+  plaque(p, "Asana", 0, 3.529, 4.373, 3.621, 0.843, 0x3b2c38);
+  trim(p, 0x412c31, 0, 5.074, 3.499, 1.173, 0.242).rotation.x = pi / 2;
+  part(p, ring, brass, 0, 5.074, 3.632, 1.149, 1.149, 0.65, "iron");
   for (const [x, y, c] of [
-    [-0.477, 4.852, 0xf54c65],
-    [0.477, 4.852, 0xff7643],
-    [0, 5.706, 0xee3466],
+    [-0.42, 4.77, 0xfd4f5d],
+    [0.42, 4.77, 0xff8238],
+    [0, 5.503, 0xf13b67],
   ])
-    orb(p, c, x, y, 3.889, 0.447, 0.447, 0.21);
-  flag(p, 0, 8.646, 2.146, coral);
+    orb(p, c, x, y, 3.724, 0.396, 0.396, 0.17);
+  flag(p, 0, 8.978, 2.146, coral);
 }
-
 export function building(scene, stop) {
   const p = node(scene, stop.x, stop.y, stop.z);
   p.rotation.y = -stop.side * 0.328;
@@ -765,6 +1137,75 @@ export function building(scene, stop) {
   batch(p);
   return p;
 }
+
+// Continuous longitudinal joints: warp each course through the bend, including
+// the vertical profile, so that the paving never floats above a steep ramp.
+function paving(scene) {
+  const base = new T.RoundedBoxGeometry(1, 0.19, 1, 1, 0.074).attributes.position;
+  const last = seed;
+  for (let section = -2; section < 6; section++) {
+    const points = [],
+      colors = [],
+      uv = [];
+    let u = 12 * section;
+    for (let j = 0; j < 18; j++) {
+      const t = 12 * section + ((j + 1) * 2) / 3;
+      const n = j % 2 ? 4 : 3;
+      let a = -1.83 + rnd() * 0.284;
+      for (let i = 0; i < n; i++) {
+        const b = i === n - 1 ? 1.83 - rnd() * 0.284 : 3.45 * ((i + 1) / n - 0.5) + 0.28 * (rnd() - 0.5);
+        const col = new T.Color([0xe3bf8e, 0xdab281, 0xead29e, 0xe6c899, 0xd9bb8d][Math.floor(rnd() * 5)]);
+        const rise = 0.044 + 0.022 * rnd(),
+          slope = (rnd() - 0.5) * 0.017;
+        for (let k = 0; k < base.count; k++) {
+          const x = base.getX(k),
+            y = base.getY(k),
+            z = base.getZ(k);
+          const station = 0.5 * (u + t) - z * (t - u - 0.029);
+          const offset = (a + b) * 0.5 + x * (b - a - 0.034);
+          // Ease the cross joints towards the normal of the path.
+          // The bounded shear keeps the inner edge clear at switchbacks.
+          const dx = (trail(station + 0.36) - trail(station - 0.36)) / 0.72;
+          const v = station - (0.724 * offset * dx) / (1 + dx * dx);
+          uv.push((trail(v) + offset) * 0.44, v * 0.44);
+          points.push(trail(v) + offset, grade(v) + y - 0.095 + rise + x * slope, -v);
+          const f = 0.73 + 0.29 * Math.tanh(y * 18) + 0.034 * Math.cos(30 * (offset + v));
+          colors.push(col.r * f, col.g * f, col.b * f);
+        }
+        a = b;
+      }
+      u = t;
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(points), 3));
+    g.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
+    g.setAttribute("uv", new T.BufferAttribute(new Float32Array(uv), 2));
+    g.computeVertexNormals();
+    const stones = new T.Mesh(g, mats.pavers);
+    stones.receiveShadow = true;
+    scene.add(stones);
+  }
+  const landing = node(scene);
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 1 : -1;
+    for (let j = 0; j < 3; j++) {
+      const x = side * (4.114 + j * 0.696);
+      for (let k = -1; k <= 1; k++) {
+        const t = 12 * i + 0.57 * k;
+        box(landing, (j + k) % 2 ? 0xdec39c : 0xdab689, x, grade(t) - 0.031, -t, 0.679, 0.146, 0.547, "plaster");
+      }
+    }
+  }
+  batch(landing);
+  seed = last;
+}
+mats.pavers = new T.MeshStandardMaterial({
+  vertexColors: true,
+  map: mats.plaster.map,
+  bumpMap: mats.plaster.map,
+  bumpScale: 0.068,
+  roughness: 0.88,
+});
 
 function groundMap() {
   return paint(1536, 4096, (c, W, H) => {
@@ -808,32 +1249,6 @@ function groundMap() {
       c.beginPath();
       c.ellipse(x, -u, 0.039 + rnd() ** 4 * 0.364, 0.025 + rnd() * 0.096, rnd(), 0, pi * 2);
       c.fill();
-    }
-    // Irregular courses of inset trail stones. Follow the tangent of each bend.
-    for (let u = -23; u < 71; ) {
-      const dx = (trail(u + 0.1) - trail(u - 0.1)) * 5;
-      const n = rnd() > 0.56 ? 3 : 4;
-      c.save();
-      c.translate(trail(u), -u);
-      c.rotate(Math.atan(dx));
-      for (let j = 0; j < n; j++) {
-        if (rnd() < 0.126) continue;
-        const w = 3.28 / n - 0.038;
-        const x = (j / n - 0.5) * 3.28,
-          y = (rnd() - 0.5) * 0.074;
-        c.fillStyle = "#aa7f4f88";
-        c.beginPath();
-        c.roundRect(x, y + 0.045, w, 0.54, 0.112);
-        c.fill();
-        c.fillStyle = ["#eac592", "#efd3a2", "#e5bd89", "#ecc998", "#f1cd9b"][Math.floor(rnd() * 5)];
-        c.beginPath();
-        c.roundRect(x, y, w, 0.513, 0.113);
-        c.fill();
-        c.fillStyle = "#fff3cc7d";
-        c.fillRect(x + 0.098, y + 0.027, w - 0.214, 0.032);
-      }
-      c.restore();
-      u += 0.608 / Math.hypot(dx, 1);
     }
     // Feather the road shoulder with irregular soil, moss and gravel.
     for (let j = 0; j < 6900; j++) {
@@ -946,125 +1361,143 @@ function terrain(scene) {
   scene.add(mesh);
   return mesh;
 }
-// Sculpt a draping, scalloped crown with a rolled lower lip.
+
 // Coarse fracture planes and irregular, lichen-stained contact edges.
-const granite = new T.SphereGeometry(1, 9, 6);
+const granite = new T.SphereGeometry(1, 12, 9);
 {
   const points = granite.attributes.position;
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i),
       y = points.getY(i),
       z = points.getZ(i);
-    const r = 1 + 0.13 * Math.sin(x * 11 + y * 8 + z * 7);
+    const r = 1 + 0.085 * Math.sin(x * 7 + y * 5 + z * 6);
     points.setXYZ(i, x * r * 0.54, Math.min(0.42, y * r * 0.55), z * r * 0.51);
   }
   granite.computeVertexNormals();
   const remember = seed,
     map = swatch("granite");
   seed = remember;
-  mats.rock = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.076, flatShading: true, roughness: 0.94 });
+  mats.rock = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.076, flatShading: false, roughness: 0.94 });
 }
-const crown = new T.SphereGeometry(1, 24, 10);
-{
-  const v = crown.attributes.position;
-  for (let i = 0; i < v.count; i++) {
-    const y = v.getY(i),
-      a = Math.atan2(v.getX(i), v.getZ(i));
-    const roll = (1 - y) * 0.5,
-      t = Math.pow(roll, 0.83);
-    const r = Math.sin(t * 2.11) * Math.min(1, Math.sqrt(1 + y) * 2.76) * (1 + 0.056 * Math.sin(8 * a) * t);
-    v.setXYZ(i, r * Math.sin(a), 0.51 - t + 0.049 * Math.cos(8 * a) * r, r * Math.cos(a));
+// A single indexed branch cluster, shared between trees. Each blade bends
+// over its spine, darkens at the root and curls down at the tip.
+function foliage(type) {
+  const pos = [],
+    colors = [],
+    indices = [];
+  function blade(a, x, y, z, length, width, lift, drop, tint) {
+    const start = pos.length / 3,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    for (let j = 0; j <= 5; j++) {
+      const t = j / 5;
+      const w = width * [0.12, 0.78, 1, 0.89, 0.57, 0.035][j];
+      for (let k = -1; k <= 1; k++) {
+        const u = k * w,
+          v = length * t;
+        const h = lift * t - drop * t * t - w * 0.41 * k * k;
+        pos.push(x + c * u + s * v, y + h, z - s * u + c * v);
+        const light = tint * (0.52 + 0.67 * t) * (1 - 0.125 * k * k);
+        colors.push(light * (0.83 + 0.28 * t), light, light * (1.28 - 0.36 * t));
+        const n = start + 3 * j + k + 1;
+        if (j && k < 1) indices.push(n - 3, n, n + 1, n - 3, n + 1, n - 2);
+      }
+    }
   }
-  crown.computeVertexNormals();
-}
-const canopy = new T.SphereGeometry(1, 22, 14);
-{
-  const v = canopy.attributes.position,
-    colors = new Float32Array(v.count * 3);
-  for (let i = 0; i < v.count; i++) {
-    const x = v.getX(i),
-      y = v.getY(i),
-      z = v.getZ(i);
-    const wave = Math.sin(x * 6 + y * 4) * Math.sin(5 * z + y * 7) + 0.36 * Math.cos(8 * x - 9 * z);
-    const radius = 1 + 0.041 * wave;
-    v.setXYZ(i, x * radius, y * radius, z * radius);
-    new T.Color(0.89 + 0.26 * y + 0.05 * wave, 0.91 + 0.17 * y, 0.98 - 0.22 * y).toArray(colors, 3 * i);
+  if (type === "fir") {
+    for (let j = 0; j < 10; j++) {
+      const a = j * pi * 0.2,
+        l = 0.858 + 0.121 * Math.cos(j * 18.3);
+      const h = 0.065 * Math.cos(j * 1.741),
+        shade = 0.94 + 0.14 * Math.sin(j * 4.311);
+      blade(a, 0, h, 0, l, 0.239, -0.25, 0.294, shade);
+      for (const s of both) {
+        const d = l * 0.33;
+        blade(a + s * 0.317, d * Math.sin(a), h - 0.16, d * Math.cos(a), l * 0.57, 0.156, -0.208, 0.258, shade * 0.92);
+      }
+    }
+  } else if (type === "bush") {
+    for (let j = 0; j < 29; j++) {
+      const a = j * 2.4,
+        t = Math.sqrt(j / 29),
+        r = 0.59 * t;
+      blade(
+        a + 0.38 * Math.cos(j * 7),
+        r * Math.sin(a),
+        0.79 - t * t * 0.791,
+        r * Math.cos(a),
+        0.396 + 0.16 * Math.sin(j * 7),
+        0.19,
+        0.483 - 0.24 * t,
+        0.433 + 0.081 * Math.sin(j),
+        0.88 + 0.15 * Math.sin(j * 7),
+      );
+    }
+  } else {
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4,
+        t = j / 7;
+      blade(
+        a,
+        0,
+        0,
+        0,
+        0.23 + t * 0.76,
+        0.13 + 0.023 * Math.sin(j),
+        1.36 - t * 0.68,
+        0.43 + 0.14 * Math.sin(j * 3.82),
+        0.93 + 0.24 * Math.sin(j),
+      );
+    }
   }
-  canopy.setAttribute("color", new T.BufferAttribute(colors, 3));
-  canopy.computeVertexNormals();
-  mats.leaves = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
+const sprays = foliage("fir"),
+  leaves = foliage("bush"),
+  tuft = foliage("grass");
+mats.leaves = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const trunk = new T.CylinderGeometry(0.013, 0.057, 0.96, 12);
 function fir(root, x, y, z, h) {
-  const p = node(root, x, y, z);
+  const p = node(root, x, y - 0.12, z);
   p.scale.setScalar(h);
-  pole(p, 0x795034, 0, 0.249, 0, 0.056, 0.518, "wood");
   const broad = Math.sin(x * 4 + z * 3) > 0.21;
   if (Math.abs(x) > 10 && z < -54 && x > 0 && z > -66) p.position.x += 1.81;
+  part(p, trunk, 0x74412e, 0, broad ? 0.31 : 0.446, 0, 1, broad ? 0.78 : 1, 1, "wood");
   for (let i = 0; i < 4; i++) {
     const a = i * 2.4;
-    beam(p, 0x6e4635, [0, 0.12, 0], [0.146 * Math.cos(a), -0.041, 0.146 * Math.sin(a)], 0.054, 0.046);
+    beam(p, 0x754633, [0, 0.12, 0], [0.123 * Math.cos(a), -0.037, 0.123 * Math.sin(a)], 0.047, 0.052);
   }
-  const cols = rnd() > 0.54 ? [0x256053, 0x277869, 0x43915e, 0x69ac61] : [0x325b47, 0x428550, 0x59a053, 0x8bbb4e];
+  const blue = rnd() > 0.53;
+  p.rotation.y = x + z;
+  p.rotation.z = 0.061 * Math.sin(z + 3 * x);
   if (broad) {
-    const palette = z % 4 > 1 ? [0xa2472d, 0xdc6730, 0xf3aa41] : [0x2e6845, 0x51882f, 0x8caf3d];
-    const lean = 0.16 * Math.sin(x * 5 + z);
-    pole(p, 0x78432c, 0, -0.035, 0, 0.06, 0.236, "wood");
-    for (let j = 0; j < 5; j++) {
+    const autumn = Math.sin(z * 0.89 + x * 2.3) > 0.68;
+    for (let j = 0; j < 7; j++) {
       const a = 2.4 * j + x,
-        d = j === 0 ? 0 : 0.194 + 0.044 * Math.sin(j * 9),
-        top = j === 0 ? 0.757 : 0.588 + 0.091 * Math.cos(a * 2.07);
-      const cx = d * Math.sin(a) + lean * top,
-        cz = d * Math.cos(a),
-        size = 0.175 + 0.03 * Math.sin(a);
-      beam(p, timber, [0, 0.22, 0], [cx, top, cz], 0.055, 0.058);
-      for (let k = 0; k < 3; k++) {
-        const az = a + k * 2.1;
-        const leaves = orb(
-          p,
-          palette[((k + j) % 2) + 1],
-          cx + size * 0.78 * Math.sin(az),
-          top + 0.37 * size,
-          cz + size * 0.78 * Math.cos(az),
-          size * 0.51,
-          size * 0.134,
-          size * 0.25,
-        );
-        leaves.rotation.set(0.34 * Math.sin(az), az + 0.64, 0.48 * Math.cos(az));
-      }
-      part(
-        p,
-        canopy,
-        palette[j === 0 ? 2 : top > 0.44 ? 1 : 0],
-        cx,
-        top,
-        cz,
-        size * 1.14,
-        size * (1 + 0.28 * Math.cos(x * 8)),
-        size,
-        "leaves",
-      ).rotation.y = a;
+        d = 0.257 * Math.sqrt(j / 7);
+      const cy = 0.77 - j * 0.051 + 0.048 * Math.cos(a * 1.4),
+        cx = d * Math.sin(a),
+        cz = d * Math.cos(a);
+      beam(p, timber, [0, 0.243, 0], [cx, cy, cz], 0.053, 0.051);
+      const size = 0.198 + 0.036 * Math.sin(a);
+      const c = (autumn ? [0xffb445, 0xe77a29, 0xb74430] : [0x98b942, 0x679b3f, 0x38794b])[Math.floor(j / 2.4)];
+      orb(p, c, cx, cy, cz, size * 0.859, size * 0.708, size * 0.892);
+      part(p, leaves, c, cx, cy, cz, size * 1.14, size, size * 1.16, "leaves").rotation.y = a;
     }
-    return;
-  }
-  for (let i = 0; i < 4; i++) {
-    const r = (0.306 - i * 0.048) * (1 + 0.19 * Math.sin(x * 5 + z) + 0.058 * Math.cos(z + i));
-    p.rotation.z = 0.096 * Math.sin(z + 3 * x);
-    if (i < 3)
-      for (let j = 0; j < 7; j++) {
-        const a = (2 * pi * j) / 7 + i * 0.71;
-        const twig = orb(
-          p,
-          cols[i],
-          r * 0.77 * Math.cos(a),
-          0.248 + i * 0.16,
-          r * 0.77 * Math.sin(a),
-          r * 0.37,
-          0.108,
-          r * 0.354,
-        );
-        twig.rotation.z = 0.49 * Math.cos(a);
-      }
-    part(p, crown, cols[i], 0, 0.337 + 0.16 * i, 0, r, 0.432, r).rotation.y = i * 0.56;
+  } else {
+    const colors = blue
+      ? [0x1e5354, 0x216354, 0x317966, 0x388977, 0x469664, 0x61a953, 0x8eb84f]
+      : [0x2a5945, 0x347341, 0x478743, 0x56954b, 0x72a743, 0x8abe4a, 0xa9c950];
+    for (let j = 0; j < 7; j++) {
+      const t = j / 6,
+        r = (0.374 - 0.285 * t) * (1 + 0.121 * Math.sin(x * 5 + z) + 0.063 * Math.cos(z + j));
+      part(p, sprays, colors[j], 0, 0.403 + 0.098 * j, 0, r, 0.293 - 0.123 * t, r, "leaves").rotation.y = j * 0.877;
+    }
   }
 }
 function boulder(p, x, y, z, r) {
@@ -1092,7 +1525,12 @@ function bloom(p, x, y, z) {
       dz = z + 0.384 * rnd(),
       h = 0.137 + rnd() * 0.263;
     orb(p, 0x508041, dx, y + h / 2, dz, 0.039, h * 0.55, 0.042);
-    orb(p, col, dx, y + h, dz, 0.083, 0.075, 0.086);
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.257 + dx;
+      orb(p, col, dx + 0.066 * Math.cos(a), y + h + 0.042 * Math.sin(a), dz - 0.042 * Math.sin(a), 0.055, 0.042, 0.047);
+    }
+    orb(p, gold, dx, y + h + 0.023, dz + 0.027, 0.045);
+    part(p, tuft, 0x7faa45, dx, y, dz, 0.16, 0.23, 0.16, "leaves").rotation.y = dx;
   }
 }
 function rail(p, x0, u0, x1, u1) {
@@ -1125,10 +1563,10 @@ function lamp(p, x, u) {
 // silhouette; the snow line is based on slope and elevation.
 function ridges(parent) {
   for (let layer = 0; layer < 3; layer++) {
-    const geo = new T.PlaneGeometry(1, 1, 224, 22);
+    const geo = new T.PlaneGeometry(1, 1, 348, 42);
     const v = geo.attributes.position,
       colors = new Float32Array(3 * v.count);
-    const rock = new T.Color([0x567e7b, 0x567894, 0x688399][layer]);
+    const rock = new T.Color([0x5e9299, 0x5085aa, 0x5b87ad][layer]);
     const light = new T.Color(0xffefd9),
       snow = new T.Color(0xfff9f2);
     for (let i = 0; i < v.count; i++) {
@@ -1136,8 +1574,9 @@ function ridges(parent) {
         t = v.getY(i) + 0.5,
         k = a + layer * 2.18;
       const r = 30 + layer * 8 + 17 * (1 - t) + Math.sin(7 * k) * 3 + Math.sin(k * 25) * 1.9 + Math.cos(k * 53) * 1.2;
-      const x = Math.sin(a) * r,
-        z = -28 + Math.cos(a) * r * 1.86;
+      const crag = r + (1 - t) * (Math.cos(a * 71 + 2 * t) * 3 + Math.sin(a * 112 + 7 * t) * 2);
+      const x = Math.sin(a) * crag,
+        z = -28 + Math.cos(a) * crag * 1.704;
       const peak =
         grade(-z) +
         2 +
@@ -1145,20 +1584,24 @@ function ridges(parent) {
         Math.sin(9 * k) * 3 +
         Math.cos(k * 19) * 2 +
         Math.cos(38 * k) * 0.99 +
-        Math.sin(74 * k) * 0.63;
-      const y = -19 + (peak + 19) * t;
+        Math.sin(74 * k) * 0.63 +
+        Math.sin(141 * k) * 0.44;
+      // Leave the downhill end open so the camera cannot cross a
+      // ridge as it backs away on tall displays.
+      const open = T.MathUtils.smoothstep(z, 1, 12);
+      const y = -19 + (peak + 19) * t - open * 28;
       v.setXYZ(i, x, y, z);
-      const line = grade(-z) + 8.8 + Math.sin(k * 31) * 0.79 + Math.sin(k * 56) * 0.62;
+      const line = grade(-z) + 5.27 + Math.sin(k * 31) * 0.79 + Math.sin(k * 56) * 0.62;
       rock
         .clone()
-        .lerp(light, 0.08 * (1 + Math.sin(k * 18)))
+        .lerp(light, 0.118 * (1 + Math.sin(k * 18 + 4 * t)))
         .lerp(snow, T.MathUtils.smoothstep(y, line - 0.48, line + 0.64))
         .toArray(colors, i * 3);
     }
     geo.setAttribute("color", new T.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     parent.add(
-      new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true })),
+      new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: false })),
     );
   }
 }
@@ -1212,19 +1655,24 @@ function countryside(scene) {
       if (j % 7 !== 0 && j % 9 !== 0) contacts.push(j % 5 === 0 ? [x, -v, 0.694, 0.55] : [x + 0.09, -v, 0.225, 0.42]);
       if (j % 9 === 0) bloom(p, x, y, -v);
       else if (j % 7 === 0) boulder(p, x, y, -v, 0.245 + rnd() * 0.594);
-      else if (j % 5 === 0) orb(p, 0x669836, x, y + 0.129, -v, 0.497, 0.344, 0.47);
-      else
-        for (let k = 0; k < 3; k++)
-          orb(
-            p,
-            k % 2 ? 0x91b73e : 0x548538,
-            x + 0.092 * k,
-            y + 0.124,
-            -v,
-            0.063,
-            0.213 + rnd() * 0.104,
-            0.066,
-          ).rotation.z = (1 - k) * 0.624;
+      else if (j % 5 === 0) {
+        const r = 0.494 + 0.184 * Math.sin(x * 3 + v);
+        part(p, leaves, j % 3 ? 0x72a639 : 0x519448, x, y + 0.026, -v, r, r, r, "leaves").rotation.y = v;
+      } else {
+        const r = 0.196 + rnd() * 0.277;
+        part(
+          p,
+          tuft,
+          j % 4 ? 0x73a63c : 0x9fbf41,
+          x,
+          y - 0.018,
+          -v,
+          r,
+          r * (0.6 + rnd() * 0.6),
+          r,
+          "leaves",
+        ).rotation.y = rnd() * pi;
+      }
     }
     for (let j = 0; j < 27; j++) {
       const t = u + 1.12 + Math.floor(j / 7) * 2.07 + 0.71 * Math.sin(24.74 * j),
@@ -1301,9 +1749,10 @@ function countryside(scene) {
           ).rotation.z = 0.86 * Math.sin(a);
         }
     }
-    batch(p);
+    batch(p, true, true);
   }
-  const summit = node(scene);
+  const summit = node(scene),
+    meadow = node(scene);
   for (let i = 0; i < 25; i++) {
     const x = rnd() * 25 - 12.5,
       v = 67.8 + rnd() * 3.7;
@@ -1312,28 +1761,28 @@ function countryside(scene) {
   }
   for (let j = 0; j < 4; j++) rail(summit, -5 + j * 2, 65.84, -3 + j * 2, 65.84);
   for (const s of both) {
-    rail(summit, s * 3.65, -10.78, s * 4.36, -8.12);
-    rail(summit, s * 4.36, -8.12, s * 4.86, -6.47);
-    rail(summit, s * 3.65, -10.78, s * 3.86, -13);
+    rail(meadow, s * 3.65, -10.78, s * 4.36, -8.12);
+    rail(meadow, s * 4.36, -8.12, s * 4.86, -6.47);
+    rail(meadow, s * 3.65, -10.78, s * 3.86, -13);
     for (let j = 0; j < 25; j++) {
       const x = s * (4.43 + rnd() * 6),
         v = -12 - rnd() * 6;
-      if (j % 4) bloom(summit, x, 0, -v);
-      else fir(summit, x, 0, -v, 1.214 + rnd() * 1.3);
+      if (j % 4) bloom(meadow, x, 0, -v);
+      else fir(meadow, x, 0, -v, 1.214 + rnd() * 1.3);
     }
     for (let j = 0; j < 33; j++) {
       const x = s * (4.72 + rnd() * 6.69),
         v = -6.18 - rnd() * 5.78;
-      if (j % 3 === 0) bloom(summit, x, 0, -v);
-      else boulder(summit, x, 0, -v, rnd() * 0.864);
+      if (j % 3 === 0) bloom(meadow, x, 0, -v);
+      else boulder(meadow, x, 0, -v, rnd() * 0.864);
     }
   }
-  bench(summit, 4.864, -1.54);
-  bench(summit, -4.295, 59.48);
+  bench(meadow, 4.864, -1.54);
+
   for (const s of both) {
-    for (let i = 0; i < 10; i++) bloom(summit, s * (4.73 + rnd() * 1.424), 0, 3.12 + rnd() * 1.61);
+    for (let i = 0; i < 10; i++) bloom(meadow, s * (4.73 + rnd() * 1.424), 0, 3.12 + rnd() * 1.61);
   }
-  const board = node(summit, -8.6, 0, 3.25);
+  const board = node(meadow, -8.6, 0, 3.25);
   board.rotation.y = 0.34;
   for (const s of both) box(board, timber, 0.853 * s, 0.916, 0, 0.127, 1.832, 0.145, "wood");
   box(board, timber, 0, 1.33, 0, 2.118, 1.214, 0.224, "wood");
@@ -1348,6 +1797,7 @@ function countryside(scene) {
     orb(board, 0xe35429, x, y + 0.216, 0.19, 0.036);
     for (let j = 0; j < 3; j++) box(board, 0x9e673e, x, y - j * 0.077, 0.195, 0.205, 0.019, 0.014);
   }
+  batch(meadow, true, true);
   const deck = node(summit, -4.3, 16, -60.14);
   for (let j = 0; j < 11; j++) {
     box(deck, [0xb77641, 0xc68453, 0xb7733c][j % 3], 0, 0.088, j * 0.41 - 2, 5.6, 0.146, 0.393, "wood");
@@ -1359,9 +1809,37 @@ function countryside(scene) {
     box(deck, 0x703725, x, -0.067, 2.23, 0.204, 0.421, 0.297, "wood");
     orb(deck, brass, x, 0.071, 2.411, 0.047);
   }
-  for (const c of [-2.64, -1.32, 0, 1.32, 2.64]) box(deck, timber, c, 0.586, -2, 0.127, 1.151, 0.127, "wood");
-  for (const h of [0.483, 1.129]) box(deck, timber, 0, h, -2, 5.553, 0.135, 0.124, "wood");
-  batch(summit);
+  for (let i = 0; i < 3; i++)
+    box(deck, 0xc9af86, 3.517 - 0.279 * i, 0.016 + i * 0.052, 0.644, 0.521, 0.103, 2.182, "stone");
+  for (let j = -2; j <= 2; j++) {
+    const x = j * 1.32;
+    pole(deck, 0x844929, x, 0.601, -2, 0.115, 1.267, "wood");
+    for (const y of [0.304, 0.991, 1.066]) trim(deck, 0xffc879, x, y, -2, 0.124, 0.052);
+    if (j < 2)
+      for (let k = 0; k < 6; k++) {
+        const offset = (t) => 1.047 - 0.259 * Math.sin((pi * t) / 6);
+        beam(deck, 0xd7ac79, [x + k * 0.22, offset(k), -2], [x + (k + 1) * 0.22, offset(k + 1), -2], 0.064, 0.064);
+      }
+  }
+  const viewer = node(deck, 0.281, 0.168, -0.141);
+  viewer.rotation.y = -1.081;
+  trim(viewer, slate, 0, 0.063, 0, 0.529, 0.173);
+  trim(viewer, brass, 0, 0.197, 0, 0.241, 0.172);
+  pole(viewer, slate, 0, 0.912, 0, 0.118, 1.431);
+  for (const y of [0.339, 1.168, 1.413]) trim(viewer, brass, 0, y, 0, 0.164, 0.093);
+  for (const s of both) {
+    beam(viewer, slate, [0, 1.529, 0], [s * 0.433, 1.876, 0], 0.192, 0.156, "iron");
+    pole(viewer, brass, s * 0.415, 1.889, 0, 0.155, 0.174).rotation.z = pi / 2;
+  }
+  const telescope = node(viewer, 0, 1.911, 0);
+  telescope.rotation.x = 1.274;
+  trim(telescope, 0x24668a, 0, 0.191, 0, 0.357, 1.36);
+  trim(telescope, brass, 0, 0.827, 0, 0.419, 0.213);
+  trim(telescope, 0x214459, 0, 0.941, 0, 0.356, 0.039);
+  trim(telescope, brass, 0, -0.474, 0, 0.311, 0.118);
+  trim(telescope, slate, 0, -0.648, 0, 0.186, 0.273);
+  trim(telescope, 0x26283b, 0, -0.781, 0, 0.219, 0.089);
+  batch(summit, true, true);
   const distant = node(scene);
   ridges(distant);
   for (let i = 0; i < 32; i++) {
@@ -1380,40 +1858,71 @@ function countryside(scene) {
   const vv = valleyFloor.attributes.position;
   function valleyY(x, z) {
     const hill =
-      2.8 * Math.sin(x * 0.18 + z * 0.094) + 1.68 * Math.sin(z * 0.31 - x * 0.15) + 0.65 * Math.cos(z * 0.72 + x * 0.22);
+      4.1 * Math.sin(x * 0.18 + z * 0.094) + 1.68 * Math.sin(z * 0.31 - x * 0.15) + 0.65 * Math.cos(z * 0.72 + x * 0.22);
     return grade(-z) - 9.2 + hill;
   }
   for (let i = 0; i < vv.count; i++) vv.setY(i, valleyY(vv.getX(i), vv.getZ(i)));
   valleyFloor.computeVertexNormals();
-  const low = new T.Mesh(valleyFloor, new T.MeshLambertMaterial({ color: 0x89b8a6, flatShading: false }));
-  valley.add(low);
-  for (let j = 0; j < 132; j++) {
-    const side = j % 2 ? 1 : -1;
-    const x = side * (17 + rnd() * 68),
-      z = 26 - rnd() * 118;
-    const y = valleyY(x, z);
-    const r = 0.65 + rnd() * 1.47;
-    for (let n = 0; n < 9; n++) {
-      const dx = x + Math.cos(n * 2.4) * Math.sqrt(n) * r * 0.88,
-        dz = z + Math.sin(n * 2.4) * Math.sqrt(n) * r * 0.92;
-      const size = r * (0.45 + 0.53 * rnd());
+  const low = new T.Mesh(valleyFloor, new T.MeshLambertMaterial({ color: 0x81abb1, flatShading: false }));
+  scene.add(low);
+  // The far forest uses a compact stepped profile, leaving the individual
+  // sculpted sprays for trees close enough to show daylight between them.
+  const farTree = turned(
+    [
+      [0.015, 1, 1.45],
+      [0.64, 0.592, 1.1],
+      [0.34, 0.613, 0.69],
+      [0.84, 0.324, 1],
+      [0.47, 0.386, 0.64],
+      [1, 0.039, 0.86],
+      [0.07, 0, 0.57],
+    ],
+    7,
+    3,
+    0.083,
+  );
+  mats.forest = new T.MeshLambertMaterial({ vertexColors: true });
+  for (let j = 0; j < 184; j++) {
+    const x = (j % 2 ? 1 : -1) * (16 + rnd() * 64),
+      z = 24 - rnd() * 114;
+    const size = 1.1 + 1.31 * rnd();
+    for (let k = 0; k < 14; k++) {
+      const d = size * Math.sqrt(k) * 0.849;
+      const dx = x + d * Math.sin(k * 2.4),
+        dz = z + d * Math.cos(k * 2.4),
+        r = size * (0.56 + 0.659 * rnd());
       part(
         valley,
-        sphere,
-        n % 2 ? 0x83ac9d : 0x90b8ac,
+        farTree,
+        k % 3 ? 0x568682 : 0x739d85,
         dx,
-        valleyY(dx, dz) - 0.168 * size,
+        valleyY(dx, dz) - 0.469,
         dz,
-        size * 1.73,
-        0.89 * size,
-        size * 1.49,
-      );
+        r,
+        2.66 * r,
+        r,
+        "forest",
+      ).rotation.y = k;
     }
   }
-  for (let j = 0; j < 220; j++) {
-    const z = 15 - rnd() * 94,
-      x = (j % 2 ? 1 : -1) * (14.41 + rnd() * 6.45);
-    orb(valley, j % 3 ? 0x568467 : 0x44686c, x, grade(-z) - 4.56, z, 2.2, 2.5 + rnd() * 3.17, 2.2);
+  for (let j = 0; j < 187; j++) {
+    const z = 15 - rnd() * 91,
+      x = (j % 2 ? 1 : -1) * (14.41 + rnd() * 4.34);
+    const size = 0.9 + rnd() * 1.217;
+    part(valley, farTree, j % 3 ? 0x3c7465 : 0x548d73, x, grade(-z) - 6.13, z, size, 3.8 * size, size, "forest");
+    if (j % 3 === 0)
+      part(
+        valley,
+        granite,
+        j % 2 ? 0x849699 : 0x657785,
+        x,
+        grade(-z) - 6.984,
+        z,
+        5.848,
+        7.918,
+        5.793,
+        "rock",
+      ).rotation.y = j;
   }
   batch(valley, false);
   return { valley, distant };
@@ -1428,19 +1937,28 @@ export function landscape(scene) {
     c.fillRect(0, 0, 8, 256);
   });
   scene.fog = new T.Fog(0xc9e4f8, 18, 53);
-  scene.add(new T.HemisphereLight(0xbfdfff, 0xf2b3a4, 1.34));
-  const sun = new T.DirectionalLight(0xffddad, 3.05);
+  const skyLight = new T.HemisphereLight(0x9bcaff, 0xcebbd2, 1.49);
+  scene.add(skyLight);
+  const warm = new T.Color(0xffddaf),
+    peach = new T.Color(0xffca9f);
+  const skyBlue = new T.Color(0xb3d3ed),
+    haze = new T.Color(0xbcd7f2);
+  const sun = new T.DirectionalLight(0xffddaf, 3.34);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 0.2, far: 78 });
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00029;
   sun.shadow.normalBias = 0.072;
-  sun.shadow.radius = 2.72;
+  sun.shadow.radius = 4.21;
   scene.add(sun, sun.target);
-  const bounce = new T.DirectionalLight(0xffefd2, 1.11);
+  const bounce = new T.DirectionalLight(0xffe1bc, 1.45);
   bounce.position.set(-4, 5, -7);
   scene.add(bounce);
+  const skylight = new T.DirectionalLight(0x99c7ff, 0.64);
+  skylight.position.set(-7, 2, 6);
+  scene.add(skylight);
   const ground = terrain(scene);
+  paving(scene);
   // Soft lantern halos, drawn in a single batch over the opaque pass.
   const halo = paint(96, 96, (c) => {
     const g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
@@ -1451,7 +1969,7 @@ export function landscape(scene) {
     c.fillRect(0, 0, 96, 96);
   });
   const lights = new T.InstancedMesh(
-    new T.PlaneGeometry(1.74, 1.74),
+    new T.PlaneGeometry(1.38, 1.38),
     new T.MeshBasicMaterial({
       map: halo,
       transparent: true,
@@ -1489,10 +2007,21 @@ export function landscape(scene) {
   return {
     ground,
     backdrop(zoom) {
+      if (zoom > 0.02) for (const cluster of detailClusters) cluster.visible = true;
       distant.visible = zoom < 0.54;
-      valley.visible = true;
+      valley.visible = zoom > 0.04;
     },
     update(pos, hop, t) {
+      const altitude = T.MathUtils.smoothstep(-pos.z, 27, 59);
+      sun.color.copy(warm).lerp(peach, altitude);
+      skyLight.intensity = 1.49 + 0.32 * altitude;
+      scene.fog.color.copy(skyBlue).lerp(haze, altitude);
+      for (const cluster of detailClusters) {
+        if (!cluster.boundingSphere) cluster.computeBoundingSphere();
+        const range = cluster.boundingSphere.center.z - pos.z;
+        const limit = cluster.geometry === sprays || cluster.geometry === leaves ? 47 : 29;
+        cluster.visible = range < 15 && range > -limit;
+      }
       motes.visible = !!t;
       if (t)
         for (let i = 0; i < motes.count; i++) {
@@ -1511,10 +2040,10 @@ export function landscape(scene) {
       const z = Math.round(pos.z / 3) * 3 - 5,
         y = grade(-z);
       sun.target.position.set(0, y, z);
-      sun.position.set(17, y + 21, z + 10);
+      sun.position.set(17, y + 17, z + 9);
       shadow.position.set(pos.x, 0, pos.z);
       const v = shadow.geometry.attributes.position;
-      for (let i = 0; i < v.count; i++) v.setZ(i, grade(v.getY(i) - pos.z) + 0.023);
+      for (let i = 0; i < v.count; i++) v.setZ(i, grade(v.getY(i) - pos.z) + 0.093);
       v.needsUpdate = true;
       shadow.material.opacity = 1 - hop * 0.53;
       shadow.frustumCulled = false;

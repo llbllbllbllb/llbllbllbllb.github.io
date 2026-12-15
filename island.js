@@ -1,7 +1,7 @@
-import { makeLens } from "./lens.js?v=3";
+import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
 import { makePlayer, reactions } from "./scenery.js?v=3";
-import { address, building, landscape, trail, grade, start, end } from "./village.js?v=3";
+import { address, building, landscape, trail, grade, start, end } from "./village.js?v=4";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -431,22 +431,22 @@ function updateView(dt) {
   const pos = player.position;
   const side = Math.cos((pi * Math.max(0, u)) / 12);
   const center = new T.Vector3(
-    pos.x * (portrait ? 0.61 : 0.37) - side * (portrait ? 2.41 : 0.51),
-    grade(u) + (portrait ? 2.72 : 3.1),
+    pos.x * (portrait ? 0.61 : 0.44) - side * (portrait ? 3.68 : 1.03),
+    grade(u) + (portrait ? 2.82 : 3.38),
     -u - (portrait ? 4.13 : 3.9),
   );
   center.lerp(new T.Vector3(0, 8, -29), zoom);
   aim.lerp(center, ease);
   const mapDist = 46 / Math.tan((camera.fov * pi) / 360);
-  distance = T.MathUtils.lerp(portrait ? 31.9 : 22.4, mapDist, zoom);
-  const angle = T.MathUtils.lerp(portrait ? 0.424 : 0.302, 1.047, zoom);
+  distance = T.MathUtils.lerp(portrait ? Math.min(40, Math.max(34.7, 16.35 / camera.aspect)) : 20.45, mapDist, zoom);
+  const angle = T.MathUtils.lerp(portrait ? 0.371 : 0.262, 1.047, zoom);
   camera.position.set(aim.x, aim.y + distance * Math.sin(angle), aim.z + distance * Math.cos(angle));
   camera.lookAt(aim);
   camera.updateMatrixWorld();
-  scene.fog.near = distance + 11 - zoom * 7;
+  scene.fog.near = distance + 14 - zoom * 7;
   scene.fog.far = distance + 48 - zoom * 21;
   land.backdrop(zoom);
-  scene.fog.color.set(0xc8e1ef);
+
   const placed = [];
   document.body.classList.toggle("map", zoom > 0.55);
   for (const s of stops) {
@@ -455,7 +455,8 @@ function updateView(dt) {
     const campus = s.model === "school" ? 1 - zoom : 0;
     const x = (loc.x + 1) * width * 0.5 + campus * (portrait ? 92 : 84);
     const schoolOffset = campus * (portrait ? 0.023 : 0.047) * height;
-    const y = (1 - loc.y) * height * 0.5 + 31 + schoolOffset;
+    const clearance = s.model === "mailbox" || s.model === "parcel" ? 44 : s.model === "robot" ? 23 : 0;
+    const y = (1 - loc.y) * height * 0.5 + 31 + schoolOffset + clearance * (1 - zoom) * Math.min(1, height / 750);
     const button = s.marker;
     const half = s.halfWidth + (seen.has(s.model) ? 9 : 0);
     const left = T.MathUtils.clamp(x + zoom * s.side * (portrait ? 34 : 101), half + 6, width - half - 6);

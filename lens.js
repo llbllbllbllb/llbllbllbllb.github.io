@@ -40,7 +40,7 @@ export function makeLens(renderer, camera) {
         float z=distanceAt(vUv);
         vec3 color=texture2D(frame,vUv).rgb;
         float blur=smoothstep(.12,1.02,abs(z-focus)/focus);
-        float radius=blur*aperture*size.y;
+        float radius=blur*aperture*size.y*(1.+1.9*(1.-smoothstep(.61,.93,z/focus)));
         float shade=0.;
         // Paired opposite samples reject locally flat surfaces, including
         // the path when viewed at grazing angles.
@@ -67,6 +67,15 @@ export function makeLens(renderer, camera) {
           }
           color/=weight;
         }
+        // Gather only bright warm highlights. This adds soft light spill
+        // around the indoor lamps without lifting the blue mountain haze.
+        vec3 spill=vec3(0.);
+        for(int i=0;i<12;i++){
+          dir=spin*dir;
+          vec3 tap=texture2D(frame,vUv+dir*vec2(size.y/size.x,1.)*(.003+.0022*float(i))).rgb;
+          spill+=tap*smoothstep(.58,.99,tap.r)*smoothstep(.19,.54,tap.g)*smoothstep(.05,.42,tap.r-tap.b);
+        }
+        color+=spill*vec3(.018,.014,.009)*(1.-color);
         vec2 edge=vUv-.5;
         color*=1.045-.33*dot(edge,edge);
         float luma=dot(color,vec3(.2126,.7152,.0722));
