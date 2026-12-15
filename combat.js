@@ -1,7 +1,7 @@
-import { makeMove, moves } from "./moves.js?v=1";
+import { makeMove, moves } from "./moves.js?v=2";
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=6";
-import { grade, trail, start, end } from "./village.js?v=6";
+import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=7";
+import { grade, trail, start, end } from "./village.js?v=7";
 
 const { clamp, smoothstep } = T.MathUtils;
 const spinDuration = 0.48, maxHP = 8;

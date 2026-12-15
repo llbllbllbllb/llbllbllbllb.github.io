@@ -1,5 +1,5 @@
 import * as T from "./assets/three-r170.js?v=3";
-import { grade } from "./village.js?v=6";
+import { grade } from "./village.js?v=7";
 
 // The warning and the attack share a fixed origin, target and clock.
 // Moving after the warning, jumping, or interrupting the caster all work.

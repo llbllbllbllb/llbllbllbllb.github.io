@@ -721,10 +721,57 @@ function roof(p, x, y, z, w, d, h, c) {
   }
   box(p, c, x, y + h + 0.121, z, 0.303, 0.25, d + 0.38, "shingles");
 }
+// Keep each moving pivot intact while its neighbours are batched. Inner
+// pivots (e.g. the scope inside the dome) are registered first.
+function movingPart(p, pivot, update, decorative = false) {
+  const parent = pivot.parent;
+  pivot.removeFromParent();
+  batch(pivot, !decorative);
+  if (decorative) pivot.traverse((part) => { part.raycast = () => {}; });
+  p.userData.assemble.push(() => parent.add(pivot));
+  p.userData.motion.push(update);
+}
+
+// All the puffs in a plume or lights in a string share one draw call.
+function accents(p, geometry, material, count, place) {
+  const mesh = new T.InstancedMesh(geometry, material, count);
+  mesh.raycast = () => {};
+  mesh.frustumCulled = false;
+  const part = new T.Object3D();
+  p.userData.assemble.push(() => p.add(mesh));
+  p.userData.motion.push((time, still) => {
+    mesh.visible = !still;
+    if (still) return;
+    for (let i = 0; i < count; i++) {
+      place(part, i, time);
+      part.updateMatrix();
+      mesh.setMatrixAt(i, part.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+}
+
+const steam = new T.MeshBasicMaterial({
+  map: paint(64, 64, (c) => {
+    const fade = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    fade.addColorStop(0, "#fff7e9b0");
+    fade.addColorStop(0.57, "#fff9ee72");
+    fade.addColorStop(1, "#ffffff00");
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 64, 64);
+  }),
+  transparent: true, opacity: 0.62, depthWrite: false,
+});
 function chimney(p, x, y, z) {
   box(p, 0xb36b51, x, y, z, 0.755, 2.41, 0.708, "brick");
   box(p, cream, x, y + 1.17, z, 0.847, 0.228, 0.81, "stone");
   for (const s of both) pole(p, 0x674644, x + 0.179 * s, y + 1.432, z, 0.147, 0.453);
+  accents(p, poolPlane, steam, 8, (puff, i, t) => {
+    const age = (t / 4.8 + i / 8 + x * 0.16 + 1) % 1;
+    const wind = age * (1.26 + 0.32 * Math.sin(t * 1.6 - age * 6));
+    puff.position.set(x + (i % 2 ? 0.17 : -0.17) + wind, y + 1.64 + 3.04 * age, z + 0.19 * Math.sin(i));
+    puff.scale.setScalar((0.34 + age * 1.32) * (1 - T.MathUtils.smoothstep(age, 0.61, 1)));
+  });
 }
 function clock(p, x, y, z, r) {
   const d = node(p, x, y, z);
@@ -735,27 +782,55 @@ function clock(p, x, y, z, r) {
     const a = (i * pi) / 6;
     box(d, slate, Math.sin(a) * 0.723, Math.cos(a) * 0.723, 0.09, 0.048, 0.152, 0.063).rotation.z = -a;
   }
-  beam(d, slate, [0, 0, 0.14], [0.516, 0.326, 0.14], 0.071, 0.037);
-  beam(d, slate, [0, 0, 0.14], [-0.293, 0.272, 0.14], 0.094, 0.043);
-  orb(d, brass, 0, 0, 0.159, 0.101);
+  const hands = new T.InstancedMesh(rounded, mats.matte, 3);
+  hands.position.set(x, y, z);
+  hands.scale.setScalar(r);
+  const hand = new T.Object3D();
+  const lengths = [0.41, 0.628, 0.763], widths = [0.095, 0.072, 0.032];
+  for (let i = 0; i < 3; i++) hands.setColorAt(i, new T.Color(i === 2 ? 0xd74727 : slate));
+  p.userData.assemble.push(() => p.add(hands));
+  let lastSecond;
+  p.userData.motion.push(() => {
+    const second = Math.floor(Date.now() / 1000);
+    if (lastSecond === second) return;
+    lastSecond = second;
+    const now = new Date(second * 1000);
+    const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    for (let i = 0; i < 3; i++) {
+      const angle = 2 * pi * seconds / [43200, 3600, 60][i];
+      const radius = lengths[i] / 2;
+      hand.position.set(Math.sin(angle) * radius, Math.cos(angle) * radius, 0.14 + i * 0.034);
+      hand.rotation.z = -angle;
+      hand.scale.set(widths[i], lengths[i], 0.032);
+      hand.updateMatrix();
+      hands.setMatrixAt(i, hand.matrix);
+    }
+    hands.instanceMatrix.needsUpdate = true;
+    hands.boundingSphere = null;
+  });
+  orb(d, brass, 0, 0, 0.218, 0.091);
 }
 mats.cloth = new T.MeshStandardMaterial({ roughness: 1, side: T.DoubleSide });
 function flag(p, x, y, z, c) {
   pole(p, brass, x, y, z, 0.047, 1.98);
   orb(p, gold, x, y + 1.02, z, 0.118);
   const fabric = new T.PlaneGeometry(1, 1, 22, 6);
-  const v = fabric.attributes.position;
-  for (let i = 0; i < v.count; i++) {
-    const u = v.getX(i) + 0.5,
-      t = v.getY(i);
-    v.setXYZ(
-      i,
-      u * 1.224 - 0.162 * u ** 4 * (1 - 2 * Math.abs(t)),
-      t * 0.708 - 0.087 * Math.sin(4 * u),
-      0.122 * Math.sin(u * 8 + t) * u,
-    );
-  }
-  fabric.computeVertexNormals();
+  const { position: v, uv } = fabric.attributes;
+  p.userData.motion.push((time) => {
+    const wave = time * 4.4 + 0.69 * Math.sin(time * 1.83) + z;
+    for (let i = 0; i < v.count; i++) {
+      const u = uv.getX(i), t = uv.getY(i) - 0.5;
+      const ripple = Math.sin(u * 7.8 + t - wave);
+      v.setXYZ(
+        i,
+        u * 1.224 - 0.162 * u ** 4 * (1 - 2 * Math.abs(t)) - 0.05 * u * ripple ** 2,
+        t * 0.708 + u * (0.103 * Math.sin(4 * u - wave) - 0.042),
+        (0.19 * ripple + 0.074 * Math.sin(u * 12 - 1.4 * wave)) * u,
+      );
+    }
+    v.needsUpdate = true;
+    fabric.computeVertexNormals();
+  });
   part(p, fabric, c, x, y + 0.549, z, 1, 1, 1, "cloth");
   box(p, cream, x + 0.143, y + 0.512, z, 0.049, 0.729, 0.041);
 }
@@ -1087,6 +1162,13 @@ function observatory(p) {
   }
   for (let i = 0; i < 8; i++)
     orb(bezel, cream, 0.549 * Math.cos((i * pi) / 4), 3.266, 0.549 * Math.sin((i * pi) / 4), 0.029);
+  // Pan on the dome rail and tilt about the two brass trunnions.
+  movingPart(p, scope, (t) => {
+    scope.rotation.x = pi / 2 - 0.401 - 0.16 * Math.sin(t * 0.7);
+  });
+  movingPart(p, carriage, (t) => {
+    carriage.rotation.y = -0.418 + 0.36 * Math.sin(t * 0.41);
+  });
 }
 // The busbars and colour variations sit under a single sky reflection.
 const cells = paint(512, 896, (c) => {
@@ -1106,12 +1188,14 @@ const cells = paint(512, 896, (c) => {
   }
 });
 mats.solar = new T.MeshStandardMaterial({ map: cells, roughness: 0.24, metalness: 0.16 });
+const sunGlint = { value: 0 };
 mats.solar.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
+  shader.uniforms.sunGlint = sunGlint;
+  shader.fragmentShader = "uniform float sunGlint;\n" + shader.fragmentShader.replace(
     "#include <opaque_fragment>",
     `
     vec3 skyDir=reflect(-normalize(vViewPosition),normal);
-    float p = vMapUv.x-.85*vMapUv.y+skyDir.x*.7;
+    float p = vMapUv.x-.85*vMapUv.y+skyDir.x*.7+sunGlint;
     float glint = 1.-smoothstep(.055,.12,abs(p-.11));
     glint+=.5*(1.-smoothstep(.012,.045,abs(p-.32)));
     outgoingLight+=vec3(.12,.26,.42)*(.17+.34*vMapUv.y+.48*glint);
@@ -1185,6 +1269,18 @@ function studio(p) {
     beam(p, brass, [s * 1.087, 0.854, 4.767], [s * 1.087, 1.073, 3.173], 0.073, 0.077);
   }
   box(p, stone, 0, 0.127, 3.974, 2.029, 0.17, 1.94, "stone").rotation.x = 0.158;
+  p.userData.motion.push((t) => { sunGlint.value = 0.93 * Math.sin(t * 0.76); });
+  const mint = new T.MeshBasicMaterial({ color: 0x61fff1 });
+  accents(p, sphere, mint, 12, (light, i, t) => {
+    const angle = t * 1.46 - i * 0.128;
+    light.position.set(0.829 * Math.sin(angle), 4.904 + 0.829 * Math.cos(angle), 2.906);
+    light.scale.setScalar(0.101 - i * 0.007);
+  });
+  accents(p, rounded, mats.glow, 3, (light, i, t) => {
+    const x = 1.78 * Math.sin(t * 1.46 - i * 0.08);
+    light.position.set(x, 3.044, 4.486);
+    light.scale.set(0.32 - 0.08 * i, 0.057, 0.032);
+  });
 }
 function carton(p, x, y, z, s) {
   box(p, 0xd39353, x, y + s * 0.5, z, s, s, s, "wood");
@@ -1229,8 +1325,23 @@ function depot(p) {
       box(p, slate, s * 0.608, 0.094, z, 0.195, 0.153, 0.215);
     }
   }
-  carton(p, -0.123, 0.809, 3.599, 0.82);
-  carton(p, 0.143, 0.809, 2.082, 0.584);
+  // Stagger the cartons so the next one emerges as the first tips off the belt.
+  for (const side of both) {
+    const parcel = node(p);
+    carton(parcel, 0, 0, 0, side < 0 ? 0.82 : 0.584);
+    movingPart(p, parcel, (t) => {
+      const phase = (t / 5.6 + (side < 0 ? 0.51 : 0.17)) % 1;
+      const fall = clamp((phase - 0.71) / 0.14, 0, 1);
+      const settle = clamp((phase - 0.85) / 0.076, 0, 1);
+      const bounce = 0.108 * Math.sin(settle * pi);
+      const z = 1.237 + Math.min(phase, 0.71) * 4.63 + fall * 0.745;
+      parcel.position.set(side * 0.102, 0.809 - fall * fall * 0.744 + bounce, z);
+      parcel.rotation.x = 0.22 * Math.sin(fall * pi);
+      const size = T.MathUtils.smoothstep(phase, 0, 0.074) * (1 - T.MathUtils.smoothstep(phase, 0.923, 1));
+      parcel.scale.setScalar(size);
+      parcel.visible = size > 0.01;
+    });
+  }
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 2.646;
     box(p, slate, x, 4.669, 0, 2.61, 0.994, 4.6, "iron");
@@ -1395,6 +1506,33 @@ function post(p) {
   box(letter, cream, 0, 1.012, 0.399, 0.32, 0.396, 0.059);
   for (let j = 0; j < 4; j++) box(letter, slate, 0, 1.104 - 0.059 * j, 0.436, 0.214, 0.014, 0.014);
   deliveryBike(p);
+
+  // A stamped envelope drifts over the roof, banks past the awning and
+  // turns edge-on to slip into the postbox.
+  const mail = node(p);
+  box(mail, 0xfff5dc, 0, 0, 0, 0.966, 0.641, 0.065);
+  for (const s of both) {
+    beam(mail, teal, [0, -0.054, 0.045], [s * 0.46, 0.278, 0.045], 0.046, 0.026);
+    for (let i = 0; i < 6; i++)
+      box(mail, i % 2 ? 0xe6554e : 0x326ba3, i * 0.146 - 0.366, s * 0.278, 0.041, 0.077, 0.06, 0.018).rotation.z = 0.42;
+  }
+  orb(mail, 0xe44b36, 0, -0.046, 0.072, 0.092, 0.092, 0.032);
+  movingPart(p, mail, (t, still) => {
+    const phase = (t % 8.5) / 6.9;
+    mail.visible = !still && phase > 0 && phase < 1;
+    if (!mail.visible) return;
+    const flight = T.MathUtils.smoothstep(phase, 0, 0.84);
+    const tilt = T.MathUtils.smoothstep(phase, 0.73, 0.9);
+    const slot = T.MathUtils.smoothstep(phase, 0.89, 1);
+    const flutter = Math.sin(phase * pi * 6);
+    mail.position.set(
+      2.598 - 5.41 * (1 - flight) ** 4 + 1.07 * Math.sin(pi * flight) ** 2 + 0.38 * flutter * (1 - flight),
+      1.554 + 5.82 * (1 - flight) + 0.38 * Math.sin(phase * pi * 5) * (1 - flight),
+      5.035 - 2.05 * (1 - flight) + 0.37 * Math.sin(flight * pi) - 0.65 * slot,
+    );
+    mail.rotation.set(tilt * pi / 2, 0.5 * Math.sin(phase * 13) * (1 - tilt), 0.38 * flutter * (1 - tilt));
+    mail.scale.setScalar(T.MathUtils.smoothstep(phase, 0, 0.12) * (1 - 0.56 * flight));
+  }, true);
 }
 const newValance = new T.CylinderGeometry(1, 1, 1, 16, 1, false, -pi / 2, pi);
 const gleam = paint(64, 64, (c) => {
@@ -1468,9 +1606,14 @@ function lodge(p) {
   for (let j = -6; j <= 6; j++) {
     const y = 6.259 + 0.129 * (j / 6) ** 2;
     box(p, slate, j * 0.304, y + 0.063, 4.233, 0.312, 0.033, 0.035).rotation.z = (0.134 * j) / 6;
-    part(p, poolPlane, 0xffe2b6, j * 0.304, y, 4.368, 0.71, 0.802, 1, "spill");
     orb(p, j % 3 ? 0xffdb78 : 0xff8b53, j * 0.304, y - 0.018, 4.233, 0.053, 0.079, 0.053, "glow");
   }
+  accents(p, poolPlane, mats.spill, 13, (halo, i, t) => {
+    const j = i - 6;
+    const wave = 0.5 + 0.5 * Math.sin(t * 2.2 - j * 0.86);
+    halo.position.set(j * 0.304, 6.259 + 0.129 * (j / 6) ** 2, 4.368);
+    halo.scale.setScalar(0.49 + 0.84 * wave ** 2);
+  });
   entry(p, 0, 3.397, coral);
   box(p, chocolate, 0, 2.944, 3.904, 3.482, 0.209, 1.663, "wood");
   lodgeSign(p);
@@ -1486,6 +1629,8 @@ function lodge(p) {
 }
 export function building(scene, stop) {
   const p = node(scene, stop.x, stop.y, stop.z);
+  const motion = [], assemble = [];
+  p.userData = { motion, assemble };
   p.rotation.y = -stop.side * 0.328;
   box(p, 0x84796a, 0, -1.18, 0, 8.614, 2.34, 5.346, "stone");
   ({ school: college, camera: observatory, robot: studio, parcel: depot, mailbox: post, mushroom: lodge })[stop.model](
@@ -1493,6 +1638,17 @@ export function building(scene, stop) {
   );
   stop.exit = p.localToWorld(p.userData.exit);
   batch(p);
+  for (const attach of assemble) attach();
+  delete p.userData.assemble;
+  delete p.userData.motion;
+  let last;
+  stop.ambience = (time, still) => {
+    const t = still ? 0 : time;
+    if (last === t) return;
+    for (const update of motion) update(t, still);
+    last = t;
+  };
+  stop.ambience(0, true);
   return p;
 }
 

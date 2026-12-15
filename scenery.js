@@ -101,10 +101,17 @@ function critterModel(model) {
   const body = new T.Group();
   const dark = 0x26213f, gold = 0xffb42d, mint = 0x00c6a0;
   const sides = [-1, 1];
-  function eyes(z, color = cream) {
+  function eyes(z, iris, pupil, curve = 0) {
     for (const s of sides) {
-      ball(body, color, s * 0.235, 0.77, z, 0.134, 0.082, 0.055).rotation.z = s * 0.4;
-      ball(body, 0xff8991, s * 0.35, 0.57, z - 0.022, 0.071, 0.039, 0.04);
+      const eye = group(body, s * 0.236, 0.804, z);
+      eye.rotation.y = s * curve;
+      ball(eye, 0xfff9ed, 0, 0, 0, 0.157, 0.175, 0.074);
+      ball(eye, iris, -s * 0.012, 0, 0.05, 0.118, 0.136, 0.055);
+      ball(eye, pupil, -s * 0.014, 0.018, 0.085, 0.085, 0.096, 0.036);
+      // Keep the catchlights on the same side in both eyes.
+      ball(eye, 0xffffff, -0.044, 0.066, 0.114, 0.04, 0.041, 0.017);
+      ball(eye, cream, 0.037, -0.039, 0.108, 0.018);
+      ball(eye, 0xff9a9d, s * 0.129, -0.207, -0.006, 0.085, 0.043, 0.037);
     }
   }
   const joints = [];
@@ -212,7 +219,7 @@ function critterModel(model) {
       for (const y of [0.448, 0.525, 0.602])
         block(body, 0xffc078, s * 0.694, y, -0.23, 0.018, 0.028, 0.289);
     }
-    eyes(0.569, dark);
+    eyes(0.549, 0xd67b23, 0x713627);
   } else if (model === "mailbox") {
     wings(cream);
     ball(body, 0x007c70, 0, 0.746, 0, 0.686, 0.68, 0.484);
@@ -228,7 +235,7 @@ function critterModel(model) {
       for (let i = 0; i < 3; i++)
         block(body, i % 2 ? cream : 0x165191, s * (0.271 + 0.107 * i), 0.328, 0.538, 0.074, 0.063, 0.029).rotation.z = -0.42;
     }
-    eyes(0.592, dark);
+    eyes(0.562, 0x23baf1, 0x175889);
   } else if (model === "mushroom") {
     // A task sprite carrying a three-berry crown and a completed task.
     ball(body, 0xbb2762, 0, 0.661, 0, 0.656, 0.596, 0.51);
@@ -247,7 +254,7 @@ function critterModel(model) {
     ball(body, 0xffebaa, -0.089, 1.682, 0.267, 0.072, 0.055, 0.03);
     ring(body, 0xffc465, 0, 0.455, 0.509, 0.194, 0.023);
     check(body, 0, 0.455, 0.532, 0.265);
-    eyes(0.515, dark);
+    eyes(0.502, 0xb66cee, 0x692b74, 0.25);
   }
   for (const s of sides) ball(body, model === "school" ? gold : dark, s * 0.339, 0.16, 0.122, 0.244, 0.156, 0.274);
   batch(body);

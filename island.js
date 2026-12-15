@@ -1,9 +1,9 @@
-import { makeChallenge } from "./challenge.js?v=1";
+import { makeChallenge } from "./challenge.js?v=3";
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
-import { makePlayer, reactions } from "./scenery.js?v=6";
-import { address, building, landscape, trail, grade, start, end } from "./village.js?v=6";
-import { makeCombat } from "./combat.js?v=3";
+import { makePlayer, reactions } from "./scenery.js?v=7";
+import { address, building, landscape, trail, grade, start, end } from "./village.js?v=7";
+import { makeCombat } from "./combat.js?v=5";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -562,6 +562,7 @@ function render(now) {
     reward.rotation.y = -player.rotation.y + (reduce.matches ? 0 : elapsed * 1.8);
   }
   for (const s of stops) {
+    if (!overview && !panel.open && s.u - u > -13 && s.u - u < 32) s.ambience(elapsed, reduce.matches);
     if (s.age >= reactionDuration) continue;
     s.age = reduce.matches ? reactionDuration : Math.min(reactionDuration, s.age + dt);
     s.animate(s.age / reactionDuration);

@@ -1,7 +1,7 @@
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter } from "./scenery.js?v=6";
-import { kinds } from "./combat.js?v=3";
-import { moves } from "./moves.js?v=1";
+import { makeCritter } from "./scenery.js?v=7";
+import { kinds } from "./combat.js?v=5";
+import { moves } from "./moves.js?v=2";
 
 const saveKey = "story-trail.champions.1";
 const trophy = '<svg class="cup" aria-hidden="true"><use href="#cup"/></svg>';
