@@ -123,3 +123,14 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
   dialog[open] { animation: pop .22s ease-out; }
   @keyframes pop { from { opacity: .2; transform: translateY(15px) scale(.95); } }
 }
+
+@media (max-width: 380px) {
+  nav { gap: 4px; }
+  .round { width: 34px; height: 34px; }
+  .hud { padding-inline: 7px; }
+  .profile { padding-right: 7px; font-size: 14px; }
+  .profile img { width: 31px; height: 31px; }
+}
+.marker b { color: #956439; padding-right: 6px; margin-right: 2px; border-right: 1px solid #dfc8a9; font-size: .84em; }
+.map #controls { display: none; }
+.map .marker::after { display:none; }
