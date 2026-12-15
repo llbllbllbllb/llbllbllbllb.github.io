@@ -1,7 +1,8 @@
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
-import { makePlayer, reactions } from "./scenery.js?v=3";
-import { address, building, landscape, trail, grade, start, end } from "./village.js?v=5";
+import { makePlayer, reactions } from "./scenery.js?v=5";
+import { address, building, landscape, trail, grade, start, end } from "./village.js?v=6";
+import { makeCombat } from "./combat.js?v=2";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -247,6 +248,8 @@ function instructions() {
     <p>Follow the road from Waterloo to Asana. Visit all six buildings to collect a star for each chapter.</p>
     <p>Select a building or date to walk to its entrance. Click or tap the road to move along the hill.</p>
     <p>Use WASD, the arrow keys or the joystick to move. Jump with Space or the jump button. Press E or tap Read when you’re close.</p>
+    <p>Each building has its own monster. Press F or tap Spin to hit nearby monsters. Press G or tap Nova to push back a crowd. Nova recharges in 5 seconds.</p>
+    <p>Jump when you see an exclamation mark to dodge. If you run out of health, you’ll return here with full health and all your stars.</p>
     <p>Press C or use the view button to switch between the trail and the map. Open the journal to browse every story. Stars are saved in this browser.</p>
     <div class="actions"><button class="primary" id="return">Explore</button></div>`,
   );
@@ -268,7 +271,7 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.17, 225);
 const ray = new T.Raycaster();
 const viewButton = find("#view");
-let player, pose, reward, land, lens, renderer;
+let player, pose, reward, land, lens, renderer, combat;
 let stride = 0,
   elapsed = 0,
   lastFrame = 0,
@@ -316,9 +319,13 @@ function pick(event) {
 }
 canvas.addEventListener("click", pick);
 function jump() {
-  if (!playing || panel.open || jumpTime) return;
+  if (!playing || panel.open || combat.down || jumpTime) return;
   jumpTime = 0.57;
   chime([349, 494]);
+}
+
+function attack(skill) {
+  if (playing && !panel.open && !overview) combat[skill]();
 }
 
 function interact() {
@@ -338,6 +345,8 @@ window.addEventListener("keydown", (event) => {
     keys.add(key);
   } else if (!event.repeat) {
     if (key === "e" && !overview) interact();
+    if (key === "f") attack("attack");
+    if (key === "g") attack("nova");
     if (key === "j") journal();
     if (key === "c") cameraMode(!overview);
     if (key === " " && document.activeElement.tagName !== "BUTTON") {
@@ -351,6 +360,16 @@ window.addEventListener("blur", stopWalking);
 talk.onclick = interact;
 find("#hop").onpointerdown = jump;
 find("#hop").onclick = jump;
+for (const [selector, skill] of [["#spin", "attack"], ["#nova", "nova"]]) {
+  const button = find(selector);
+  button.onpointerdown = (event) => {
+    if (event.button === 0) attack(skill);
+  };
+  button.onclick = (event) => {
+    if (!event.detail) attack(skill);
+    else button.blur();
+  };
+}
 
 function moveStick(event) {
   if (event.pointerId !== stickId) return;
@@ -369,6 +388,11 @@ stick.onpointermove = moveStick;
 stick.onlostpointercapture = resetStick;
 
 function walk(dt) {
+  if (combat.down) {
+    if (!overview) combat.update(dt, reduce.matches);
+    pose(dt, elapsed, stride, false, 0, look, reduce.matches, combat);
+    return;
+  }
   const pos = player.position;
   const held = (key, arrow) => Number(keys.has(key) || keys.has(arrow));
   let turn = analog.x + held("d", "arrowright") - held("a", "arrowleft");
@@ -399,8 +423,14 @@ function walk(dt) {
   jumpTime = Math.max(0, jumpTime - dt);
   const hop = Math.sin((pi * jumpTime) / 0.57) * 1.2;
   pos.set(x, grade(u) + hop, -u);
-  pose(dt, elapsed, stride, walking, jumpTime / 0.57, look, reduce.matches);
+  if (!overview) combat.update(dt, reduce.matches);
+  pose(dt, elapsed, stride, walking, jumpTime / 0.57, look, reduce.matches, combat);
   land.update(pos, hop, reduce.matches ? 0 : elapsed);
+  if (combat.down) {
+    stopWalking();
+    jumpTime = 0;
+    return;
+  }
   for (const s of stops) {
     const gap = Math.abs(u - s.u);
     if (gap > 4.3) s.armed = true;
@@ -453,6 +483,7 @@ function updateView(dt) {
   land.backdrop(zoom);
 
   const placed = [];
+  if (zoom < 0.55) combat.project(camera, width, height, placed);
   // Keep dates off the player's ears and feet as the camera turns.
   const head = new T.Vector3(pos.x, pos.y + 2.28, pos.z).project(camera);
   const feet = pos.clone().project(camera);
@@ -482,9 +513,9 @@ function updateView(dt) {
     }
     const clipped = x < -100 || x > width + 100 || y < 70 || y > height - 39 || loc.z > 1 || loc.z < 0;
     const overlaps = placed.some((e) => Math.abs(e.x - left) < e.half + half && Math.abs(e.y - y) < 37);
-    const hud = zoom < 0.6 && y < 123 && (left - half < 240 || left + half > width - 256);
+    const hud = zoom < 0.6 && y < 143 && (left - half < 240 || left + half > width - 256);
     const touch = width < 701 || matchMedia("(pointer: coarse)").matches;
-    const controls = zoom < 0.6 && y > height - (touch ? 137 : 91) && (touch || Math.abs(left - width / 2) < half + 247);
+    const controls = zoom < 0.6 && y > height - (touch ? 137 : 91) && (touch || Math.abs(left - width / 2) < half + 334);
     const sharedAction = nearest === s && zoom < 0.4 && y > height - (touch ? 221 : 154);
     button.hidden = sharedAction || clipped || overlaps || hud || controls || (zoom < 0.5 && s.u - u > 26);
     if (button.hidden) continue;
@@ -501,6 +532,7 @@ function render(now) {
     !keys.size &&
     !analog.lengthSq() &&
     !jumpTime &&
+    (overview || !combat.active) &&
     !celebrate &&
     Math.abs(zoom - Number(overview)) < 0.001 &&
     stops.every((s) => s.age >= reactionDuration);
@@ -524,7 +556,7 @@ function render(now) {
   updateView(dt);
   // Refresh shadows while the bunny moves. Reuse them between idle poses.
   renderer.shadowMap.needsUpdate =
-    (!panel.open && (jumpTime > 0 || !!route || keys.size || analog.lengthSq() > 0)) ||
+    (!panel.open && (jumpTime > 0 || combat.spin > 0 || !!route || keys.size || analog.lengthSq() > 0)) ||
     Math.floor(elapsed * 8) !== Math.floor((elapsed - dt) * 8) ||
     lastShadowU !== u;
   lastShadowU = u;
@@ -558,6 +590,7 @@ function init() {
   player.position.set(trail(u), 0, -u);
   player.scale.setScalar(0.83);
   player.rotation.y = -0.28;
+  combat = makeCombat(scene, stops, player, chime);
   for (const s of stops) {
     s.root = building(scene, s);
     s.age = reactionDuration;
@@ -594,6 +627,7 @@ try {
   playing = false;
   find("#controls").hidden = true;
   find("#markers").hidden = true;
+  find("#health").hidden = true;
   viewButton.hidden = true;
   find("#audio").hidden = true;
   find('[data-open="instructions"]').hidden = true;

@@ -66,6 +66,15 @@ svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width:
 }
 .tips { bottom: var(--floor); padding: 9px 19px; gap: 18px; font-size: 14px; }
 .tips span { gap: 6px; }
+#spin, #nova { display: flex; align-items: center; gap: 6px; touch-action: none; border-radius: 12px; }
+#spin svg, #nova svg { display: none; }
+#nova { position: relative; }
+#nova kbd { background: #89f1e4; box-shadow: 0 2px 0 #42c0b8; }
+#nova[aria-disabled="true"]::after {
+  content: attr(data-seconds) "s"; position: absolute; inset: -2px 0; border-radius: inherit;
+  background: #35455dec; color: white; display: grid; place-items: center; font-size: 15px;
+}
+#spin kbd { background: #ffe477; box-shadow: 0 2px 0 #edb34c; }
 .tips span:last-child { border-left: 1px solid #e5d8cd; padding-left: 16px; }
 kbd {
   border-radius: 7px; background: #f5e9d5; box-shadow: 0 2px 0 #d9c3b1;
@@ -96,7 +105,16 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
 .unseen { stroke: #b9a190; fill: #f7ebdd; }
 #content .earned { display: flex; gap: 7px; align-items: center; font-weight: 950; color: #935113; }
 @media (pointer: coarse), (max-width: 700px) {
-  .tips, .act kbd { display: none; }
+  .tips { display: contents; }
+  .tips span, .tips kbd, .act kbd { display: none; }
+  #spin, #nova {
+    position: absolute; bottom: calc(var(--floor) + 4px); right: 94px;
+    flex-direction: column; justify-content: center; gap: 0; font-size: 12px; font-weight: 1000;
+    width: 68px; height: 68px; border-radius: 50%; border: 3px solid white;
+    background: #ffe477; box-shadow: var(--shadow);
+  }
+  #nova { right: 27px; bottom: calc(var(--floor) + 86px); background: #89f1e4; color: #224760; width: 62px; height: 62px; }
+  #spin svg, #nova svg { display: block; width: 32px; height: 32px; }
   .hud { top: max(12px, env(safe-area-inset-top)); padding-inline: 12px; }
   .profile { font-size: 15px; padding: 4px 12px 4px 4px; gap: 5px; }
   .profile img { width: 37px; height: 37px; }
@@ -110,13 +128,18 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
   #stick i { width: 45px; height: 45px; background: #fffdf2e8; border-radius: 50%; box-shadow: var(--shadow); }
   #hop { bottom: calc(var(--floor) + 14px); right: 20px; width: 64px; height: 64px; }
   #hop svg { width: 30px; height: 30px; }
-  .act { bottom: calc(var(--floor) + 115px); font-size: 14px; padding: 9px 16px; }
+  .act { bottom: calc(var(--floor) + 156px); font-size: 14px; padding: 9px 16px; }
   .marker { padding: 4px 8px; font-size: 12px; }
 }
 @media (max-height: 510px) {
   #stick { width: 82px; height: 82px; }
   #hop { width: 50px; height: 50px; }
   .act { bottom: var(--floor); }
+  #spin, #nova { width: 56px; height: 56px; right: 78px; font-size: 11px; }
+  #nova { bottom: calc(var(--floor) + 75px); right: 21px; width: 50px; height: 50px; }
+  #spin svg, #nova svg { width: 26px; height: 26px; }
+}
+@media (max-height: 510px) and (pointer: fine) and (min-width: 701px) {
   .tips { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -130,7 +153,56 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
   .hud { padding-inline: 7px; }
   .profile { padding-right: 7px; font-size: 14px; }
   .profile img { width: 31px; height: 31px; }
+  .profile small { white-space: nowrap; gap: 2px; font-size: 10px; }
+}
+@media (max-width: 700px) and (min-height: 511px) and (max-height: 680px) {
+  .act { bottom: calc(var(--floor) + 112px); left: calc(50% - 41px); }
 }
 .marker b { color: #956439; padding-right: 6px; margin-right: 2px; border-right: 1px solid #dfc8a9; font-size: .84em; }
 .map #controls { display: none; }
 .map .marker::after { display:none; }
+
+#health { position: absolute; inset: 0; pointer-events: none; }
+.map #health { display: none; }
+#life {
+  display: flex; gap: 7px; align-items: center; position: absolute;
+  top: calc(max(22px, env(safe-area-inset-top)) + 77px); left: clamp(16px, 2.5vw, 36px);
+  padding: 5px 10px; font-size: 14px; font-weight: 1000; font-variant-numeric: tabular-nums;
+}
+#life svg { width: 19px; height: 19px; fill: #ff6472; stroke: #bd394d; stroke-width: 1.8; }
+#life div, .enemy-hp { border: 2px solid #543648; background: #623d51; border-radius: 12px; }
+#life div { position: relative; width: 106px; height: 13px; overflow: hidden; }
+#life div::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), #ffffffaa calc(12.5% - 1px) 12.5%);
+}
+#life i, .enemy-hp i {
+  display: block; width: 100%; height: 100%; border-radius: 10px; transform-origin: left;
+  background: linear-gradient(#77ee9c,#28c889);
+}
+#life.low i, .enemy-hp i { background: linear-gradient(#ff9476,#ff4960); }
+#life.hurt { background: #ffc8b9; }
+#life.guard { border-color: #64e5f5; }
+.enemy-hp {
+  position: absolute; top: 0; left: 0; width: 46px; height: 8px; translate: -50% -100%;
+  box-shadow: 0 1px 2px #39234760; will-change: transform;
+}
+.enemy-hp b {
+  display: none; position: absolute; bottom: 9px; left: 50%; translate: -50% 0;
+  border: 2px solid white; border-radius: 50%; background: #e73b48; color: white;
+  font: 1000 18px/22px Nunito, sans-serif; text-align: center; width: 26px; height: 26px;
+}
+.enemy-hp.ready b { display: block; }
+#revive {
+  position: absolute; top: 42%; left: 50%; translate: -50% -50%; white-space: nowrap;
+  background: #392347e6; color: white; font-size: 19px; padding: 10px 22px; border-radius: 28px;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  #life { top: calc(max(12px, env(safe-area-inset-top)) + 58px); left: 12px; font-size: 12px; padding: 3px 8px; gap: 5px; }
+  #life div { width: 81px; height: 11px; }
+  #life svg { width: 16px; height: 16px; }
+  .enemy-hp { width: 32px; height: 6px; border-width: 1px; }
+}
+@media (max-height: 510px) {
+  #life { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+}

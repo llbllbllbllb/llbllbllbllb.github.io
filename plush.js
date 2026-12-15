@@ -170,7 +170,8 @@ function sprout(head) {
 
 export function bunny(scene, badge) {
   const player = joint(scene),
-    body = joint(player),
+    pivot = joint(player),
+    body = joint(pivot),
     head = joint(body, 0, 1.36, 0.025);
   const eyes = [],
     ears = [],
@@ -210,7 +211,7 @@ export function bunny(scene, badge) {
       },
     });
     eyes.push(eye(head, s, 0.316, 0.012, 0.58, 0.088));
-    const foot = joint(player, s * 0.278, 0.189, 0.071);
+    const foot = joint(pivot, s * 0.278, 0.189, 0.071);
     plush(foot, cotton, 0, 0, 0.06, 0.217, 0.19, 0.29, { power: 0.87, hairs: 2800 });
     feet.push(foot);
     for (const k of [-1, 0, 1]) dot(foot, pink, k * 0.077, -0.134, 0.203, 0.034, 0.027, 0.043);
@@ -247,12 +248,18 @@ export function bunny(scene, badge) {
   let sway = 0,
     velocity = 0,
     step = 0;
-  function pose(dt, time, stride, walking, jump, look, still) {
+  function pose(dt, time, stride, walking, jump, look, still, combat) {
     const damp = 1 - Math.exp(-dt * 14);
     step = still ? Number(walking) : step + ((walking ? 1 : 0) - step) * damp;
     const t = still ? 0 : time,
       beat = Math.sin(stride) * step;
     const air = Math.sin(jump * Math.PI);
+    const spin = Math.sin(combat.spin * Math.PI);
+    const flinch = combat.flinch;
+    pivot.rotation.z = combat.down ? -1.43 : 0;
+    pivot.rotation.y = still ? 0 : combat.spin * 2 * Math.PI;
+    pivot.rotation.x = still ? 0 : -0.23 * flinch;
+    pivot.position.y = combat.down ? 0.57 : still ? 0 : 0.18 * spin + 0.24 * flinch;
     const bounce = still ? 0 : Math.abs(beat) * 0.12 + 0.022 * Math.sin(t * 3);
     const squash = still ? 0 : 0.048 * air - 0.07 * Math.abs(beat) - 0.115 * Math.max(0, 1 - jump * 8) * (jump > 0);
     const target = still ? 0 : 0.14 * beat + 0.08 * Math.sin(t * 3) + air * 0.48;
@@ -268,9 +275,10 @@ export function bunny(scene, badge) {
     for (let i = 0; i < 2; i++) {
       const s = sides[i],
         swing = beat * s;
-      eyes[i].scale.y = blink;
+      eyes[i].scale.y = combat.down ? 0.06 : blink * (1 - 0.92 * flinch);
       ears[i].rotation.set(-0.12 - sway * 0.84 - step * 0.37 + s * beat * 0.22, 0, -s * (i ? 0.34 : 0.57) + sway * 0.56);
       arms[i].rotation.set(-swing * 0.85 - 0.23 - air * 0.68, 0, s * (0.32 + 0.13 * sway + air * 0.9));
+      arms[i].rotation.z += s * spin * 1.36;
       feet[i].position.set(
         s * 0.278,
         0.189 + 0.223 * Math.max(0, swing) + air * 0.086,

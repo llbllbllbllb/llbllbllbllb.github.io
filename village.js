@@ -631,6 +631,7 @@ function lantern(p, x, y, z) {
   for (const s of both) pole(p, slate, x + s * 0.117, y, z + 0.288, 0.018, 0.36);
 }
 function entry(p, x, z, c, steps = true) {
+  p.userData.exit = new T.Vector3(x, 0.33, z + 0.32);
   box(p, 0x372933, x, 1.38, z, 1.94, 2.84, 0.26);
   box(p, c, x, 1.35, z + 0.111, 1.66, 2.64, 0.21, "wood");
   for (const s of both) {
@@ -906,6 +907,7 @@ function college(p) {
   }
   // Vaulted portal with a deep, shadowed reveal and a leaded fanlight.
   const portal = node(p, 0, 0, 3.214);
+  p.userData.exit = new T.Vector3(0, 0.33, portal.position.z + 0.36);
   for (const s of both) {
     const x = s * 1.006;
     box(portal, 0x8e4c38, x, 1, 0.33, 0.33, 2, 0.86, "brick");
@@ -1192,6 +1194,8 @@ function carton(p, x, y, z, s) {
   box(p, cream, x - s * 0.267, y + s * 0.692, z + s * 0.508, s * 0.266, s * 0.188, 0.029);
 }
 function depot(p) {
+  // Bay 2 opens onto the raised conveyor.
+  p.userData.exit = new T.Vector3(0, 0.81, 2.68);
   const navy = 0x223950;
   const trolley = node(p, 2.486, 0, 4.32);
   trolley.rotation.y = -0.58;
@@ -1487,6 +1491,7 @@ export function building(scene, stop) {
   ({ school: college, camera: observatory, robot: studio, parcel: depot, mailbox: post, mushroom: lodge })[stop.model](
     p,
   );
+  stop.exit = p.localToWorld(p.userData.exit);
   batch(p);
   return p;
 }

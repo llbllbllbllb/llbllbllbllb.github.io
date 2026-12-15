@@ -1,6 +1,6 @@
 import * as T from "./assets/three-r170.js?v=3";
 
-import { bunny } from "./plush.js?v=3";
+import { bunny } from "./plush.js?v=5";
 const cream = 0xfff6dc;
 const ink = 0x452c4b;
 
@@ -74,6 +74,157 @@ function badge(parent, x, y, z, size) {
 
 export function makePlayer(scene) {
   return bunny(scene, badge);
+}
+
+// Each landmark has its own silhouette. Batch the little details once and
+// share the geometry between visitors of the same kind.
+function critterModel(model) {
+  const body = new T.Group();
+  const dark = 0x26213f, gold = 0xffb42d, mint = 0x00c6a0;
+  const sides = [-1, 1];
+  function eyes(z, color = cream) {
+    for (const s of sides) {
+      ball(body, color, s * 0.235, 0.77, z, 0.134, 0.082, 0.055).rotation.z = s * 0.4;
+      ball(body, 0xff8991, s * 0.35, 0.57, z - 0.022, 0.071, 0.039, 0.04);
+    }
+  }
+  function wings(color) {
+    for (const s of sides) {
+      for (let i = 0; i < 3; i++) {
+        ball(body, color, s * (0.79 + 0.056 * i), 0.65 + 0.15 * i, 0, 0.34, 0.11, 0.13).rotation.z = s * (0.2 + 0.18 * i);
+      }
+    }
+  }
+  if (model === "school") {
+    // Night owl in Waterloo's black and gold.
+    ball(body, 0x7240b5, 0, 0.72, 0, 0.69, 0.65, 0.58);
+    ball(body, 0xb78deb, 0, 0.5, 0.37, 0.45, 0.39, 0.22);
+    for (const s of sides) {
+      ball(body, 0x522688, s * 0.615, 0.56, 0, 0.18, 0.37, 0.22).rotation.z = s * 0.42;
+      ball(body, cream, s * 0.27, 0.84, 0.464, 0.267, 0.28, 0.11);
+      ring(body, dark, s * 0.27, 0.84, 0.54, 0.241, 0.038);
+      ball(body, dark, s * 0.232, 0.83, 0.566, 0.102, 0.127, 0.045);
+      ball(body, cream, s * 0.232 - 0.032, 0.875, 0.61, 0.03);
+      line(body, dark, s * 0.05, 0.92, s * 0.41, 1.073, 0.6, 0.076);
+    }
+    ball(body, gold, 0, 0.636, 0.596, 0.101, 0.144, 0.109);
+    cylinder(body, dark, 0, 1.277, 0, 0.43, 0.21);
+    block(body, dark, 0, 1.416, 0, 1.15, 0.1, 1.15).rotation.y = Math.PI / 4;
+    cylinder(body, gold, 0.68, 1.228, 0.07, 0.036, 0.438);
+    ball(body, gold, 0.68, 1.044, 0.07, 0.088, 0.127, 0.088);
+  } else if (model === "camera") {
+    // A flying camera with a blue glass iris.
+    wings(0x5144ae);
+    block(body, 0x253870, 0, 0.73, 0, 1.41, 0.95, 0.82);
+    block(body, 0x65defa, 0, 1.215, 0, 0.69, 0.233, 0.46);
+    ball(body, 0xff4f46, 0.51, 1.021, 0.42, 0.084);
+    for (const [r, z, color] of [[0.51, 0.43, dark], [0.42, 0.53, 0x65defa], [0.337, 0.628, 0x0262ab], [0.23, 0.72, dark]])
+      cylinder(body, color, 0, 0.723, z, r, 0.14).rotation.x = Math.PI / 2;
+    ball(body, cream, -0.119, 0.85, 0.803, 0.088);
+    ball(body, 0x69f9fc, 0.091, 0.65, 0.797, 0.044);
+  } else if (model === "robot") {
+    // Accessibility studio bot with a raised human figure on its chest.
+    block(body, 0x8a6fdc, 0, 0.466, 0, 0.94, 0.66, 0.74);
+    block(body, 0xe5eaff, 0, 1.06, 0, 1.45, 0.82, 0.88);
+    block(body, dark, 0, 1.06, 0.392, 1.19, 0.586, 0.26);
+    cylinder(body, dark, 0, 1.557, 0, 0.041, 0.21);
+    ball(body, mint, 0, 1.673, 0, 0.112);
+    ball(body, cream, 0, 0.541, 0.404, 0.068);
+    for (const s of sides) {
+      block(body, 0x3cffe4, s * 0.218, 1.06, 0.536, 0.113, 0.244, 0.042);
+      ball(body, 0x8262ce, s * 0.72, 1.05, 0, 0.149, 0.244, 0.265);
+      ball(body, mint, s * 0.59, 0.475, 0.14, 0.195);
+      line(body, cream, 0, 0.403, s * 0.174, 0.451, 0.401, 0.051);
+      line(body, cream, 0, 0.403, s * 0.112, 0.239, 0.401, 0.051);
+    }
+  } else if (model === "parcel") {
+    block(body, 0xe58a39, 0, 0.775, 0, 1.37, 1.184, 1.084);
+    block(body, 0x333449, 0, 1.209, 0, 0.287, 0.339, 1.103);
+    block(body, cream, -0.397, 1.13, 0.545, 0.314, 0.207, 0.025).rotation.z = 0.12;
+    for (const s of sides) {
+      block(body, 0xffb356, s * 0.569, 1.38, -0.107, 0.615, 0.083, 0.829).rotation.z = s * 0.45;
+      ball(body, 0x784324, s * 0.684, 0.594, 0.089, 0.144, 0.221, 0.224);
+      line(body, dark, 0, 0.419, s * 0.175, 0.479, 0.56, 0.05);
+    }
+    eyes(0.569, dark);
+  } else if (model === "mailbox") {
+    wings(cream);
+    ball(body, 0x007c70, 0, 0.746, 0, 0.686, 0.68, 0.484);
+    block(body, mint, 0, 0.716, 0.306, 1.355, 0.896, 0.457);
+    for (const s of sides) line(body, cream, 0, 0.522, s * 0.606, 1.066, 0.55, 0.081);
+    ball(body, 0xffb72d, 0, 0.498, 0.588, 0.113);
+    eyes(0.592, dark);
+  } else if (model === "mushroom") {
+    // A task sprite carrying a three-berry crown and a completed task.
+    ball(body, 0xbb2762, 0, 0.661, 0, 0.656, 0.596, 0.51);
+    ball(body, 0xff645b, 0, 0.676, 0.265, 0.558, 0.459, 0.268);
+    for (const s of sides) {
+      ball(body, 0xff647b, s * 0.414, 1.149, 0, 0.34);
+      ball(body, 0xff9c74, s * 0.65, 0.529, 0, 0.178);
+    }
+    ball(body, 0xff9351, 0, 1.588, 0, 0.301);
+    check(body, 0, 0.455, 0.532, 0.265);
+    eyes(0.515, dark);
+  }
+  for (const s of sides) ball(body, model === "school" ? gold : dark, s * 0.339, 0.16, 0.122, 0.244, 0.156, 0.274);
+  batch(body);
+  return body;
+}
+
+const critters = new Map();
+export function makeCritter(model) {
+  if (!critters.has(model)) critters.set(model, critterModel(model));
+  return critters.get(model).clone();
+}
+
+export function makeNova(scene) {
+  const wave = group(scene);
+  for (const [radius, thickness, color] of [[1, 0.019, 0x48fff8], [0.91, 0.009, 0xffffff]]) {
+    const hoop = ring(wave, color, 0, 0, 0, radius, thickness);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.material = new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false });
+  }
+  const spark = badge(wave, 0, 0, 0, 0.05);
+  spark.material = new T.MeshBasicMaterial({color: 0xd7ffff, transparent: true, depthWrite: false});
+  for (let i = 1; i < 12; i++) wave.add(spark.clone());
+  wave.children.slice(2).forEach((star, i) => {
+    const a = i * Math.PI / 6;
+    star.position.set(0.964 * Math.cos(a), 0.04, 0.964 * Math.sin(a));
+    star.rotation.z = a;
+  });
+  wave.visible = false;
+  return wave;
+}
+
+export function makeSpin(scene) {
+  const sweep = group(scene);
+  // Two tapered ribbons trace the reach of the bunny's outstretched paws.
+  for (const side of [0, Math.PI]) {
+    const arc = group(sweep);
+    arc.rotation.y = side;
+    for (const [radius, width, color] of [[1.84, 0.28, 0xffb11e], [1.99, 0.115, 0xfffdcf]]) {
+      const points = [], indices = [];
+      for (let i = 0; i <= 32; i++) {
+        const t = i / 32, a = 2.58 * t, w = width * Math.sin(t * Math.PI);
+        for (const s of [-1, 1]) {
+          const r = radius + s * w;
+          points.push(r * Math.sin(a), 0.32 * t - s * w * 0.38, r * Math.cos(a));
+        }
+        const j = i * 2;
+        if (i) indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
+      }
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(points), 3));
+      geometry.setIndex(indices);
+      arc.add(new T.Mesh(geometry, new T.MeshBasicMaterial({ color, side: T.DoubleSide })));
+    }
+    badge(arc, 1.12, 0.33, -1.56, 0.21);
+  }
+  const burst = group(scene);
+  const spark = badge(burst, 0, 0, 0, 1);
+  for (let i = 1; i < 8; i++) burst.add(spark.clone());
+  sweep.visible = burst.visible = false;
+  return { sweep, burst };
 }
 
 // Batch identical shapes, including differently colored parts, in local coordinates.
