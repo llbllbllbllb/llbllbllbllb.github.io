@@ -168,7 +168,7 @@ function sprout(head) {
   return stem;
 }
 
-export function bunny(scene, badge) {
+export function bunny(scene, badge, makeCrown) {
   const player = joint(scene),
     pivot = joint(player),
     body = joint(pivot),
@@ -223,6 +223,7 @@ export function bunny(scene, badge) {
   }
   muzzle(head, -0.082, 0.618, 1);
   const bud = sprout(head);
+  const crown = makeCrown(head);
   plush(body, 0x1661a7, 0, 0.858, 0, 0.574, 0.16, 0.535, { power: 0.8 });
   plush(body, blue, 0, 0.911, 0, 0.599, 0.144, 0.553, { power: 0.82 }).rotation.z = 0.074;
   const scarf = joint(body, -0.365, 0.823, 0.383);
@@ -287,5 +288,5 @@ export function bunny(scene, badge) {
       feet[i].rotation.x = -0.37 * Math.cos(stride) * step * s + air * s * 0.46;
     }
   }
-  return { player, reward, pose };
+  return { player, reward, pose, wearCrown() { crown.visible = true; bud.visible = false; } };
 }

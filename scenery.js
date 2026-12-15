@@ -1,6 +1,6 @@
 import * as T from "./assets/three-r170.js?v=3";
 
-import { bunny } from "./plush.js?v=5";
+import { bunny } from "./plush.js?v=6";
 const cream = 0xfff6dc;
 const ink = 0x452c4b;
 
@@ -73,7 +73,26 @@ function badge(parent, x, y, z, size) {
 }
 
 export function makePlayer(scene) {
-  return bunny(scene, badge);
+  return bunny(scene, badge, makeCrown);
+}
+
+function makeCrown(head) {
+  const crown = group(head, 0, 0.593, 0.157);
+  crown.rotation.x = 0.13;
+  cylinder(crown, 0xffad15, 0, 0.067, 0, 0.342, 0.157);
+  for (const h of [0, 0.134])
+    ring(crown, 0xffdf4a, 0, h, 0, 0.344, 0.03).rotation.x = Math.PI / 2;
+  const tip = new T.CylinderGeometry(0.024, 0.179, 0.293, 5);
+  for (let i = 0; i < 6; i++) {
+    const pivot = group(crown);
+    pivot.rotation.y = i * Math.PI / 3;
+    shape(pivot, tip, 0xffca16, 0, 0.215, 0.283, 1, 1, 0.48).rotation.x = 0.34;
+    ball(pivot, 0xffed8a, 0, 0.359, 0.337, 0.046);
+    ball(pivot, i % 2 ? 0x11bfcf : 0xff315c, 0, 0.104, 0.336, 0.057, 0.081, 0.041);
+  }
+  batch(crown);
+  crown.visible = false;
+  return crown;
 }
 
 // Each landmark has its own silhouette. Batch the little details once and
@@ -88,11 +107,21 @@ function critterModel(model) {
       ball(body, 0xff8991, s * 0.35, 0.57, z - 0.022, 0.071, 0.039, 0.04);
     }
   }
+  const joints = [];
   function wings(color) {
     for (const s of sides) {
-      for (let i = 0; i < 3; i++) {
-        ball(body, color, s * (0.79 + 0.056 * i), 0.65 + 0.15 * i, 0, 0.34, 0.11, 0.13).rotation.z = s * (0.2 + 0.18 * i);
+      const wing = new T.Group();
+      wing.name = "wing";
+      for (let i = 0; i < 4; i++) {
+        const x = s * (0.137 + 0.083 * i), y = 0.129 * i;
+        const angle = s * (0.12 + 0.155 * i);
+        ball(wing, color, x, y, 0, 0.313, 0.124, 0.108).rotation.z = angle;
+        ball(wing, model === "camera" ? 0x8980ff : 0xffd676, x, y + 0.04, 0.086, 0.23, 0.033, 0.026).rotation.z = angle;
       }
+      ball(wing, model === "camera" ? 0x37489a : 0xffc143, 0, 0.093, 0.044, 0.123);
+      batch(wing);
+      wing.position.set(s * 0.62, 0.526, -0.078);
+      joints.push(wing);
     }
   }
   if (model === "school") {
@@ -107,9 +136,21 @@ function critterModel(model) {
       ball(body, cream, s * 0.232 - 0.032, 0.875, 0.61, 0.03);
       line(body, dark, s * 0.05, 0.92, s * 0.41, 1.073, 0.6, 0.076);
     }
+    // Brass spectacle rims, scalloped breast feathers, toes and a bow tie.
+    for (const s of sides) {
+      ring(body, 0xffc448, s * 0.27, 0.84, 0.565, 0.218, 0.016);
+      ball(body, 0xffd069, s * 0.125, 0.426, 0.596, 0.144, 0.105, 0.061).rotation.z = s * 0.19;
+      for (let i = 0; i < 3; i++) {
+        ball(body, 0xaf87fa, s * (0.519 + i * 0.067), 0.474 + i * 0.072, 0.191, 0.063, 0.145, 0.041).rotation.z = s * 0.44;
+        ball(body, gold, s * (0.234 + i * 0.102), 0.107, 0.342, 0.064, 0.062, 0.107);
+      }
+    }
+    ball(body, 0xff6633, 0, 0.427, 0.642, 0.078);
     ball(body, gold, 0, 0.636, 0.596, 0.101, 0.144, 0.109);
     cylinder(body, dark, 0, 1.277, 0, 0.43, 0.21);
     block(body, dark, 0, 1.416, 0, 1.15, 0.1, 1.15).rotation.y = Math.PI / 4;
+    ball(body, gold, 0, 1.495, 0, 0.073);
+    block(body, gold, 0.34, 1.473, 0.033, 0.69, 0.038, 0.048);
     cylinder(body, gold, 0.68, 1.228, 0.07, 0.036, 0.438);
     ball(body, gold, 0.68, 1.044, 0.07, 0.088, 0.127, 0.088);
   } else if (model === "camera") {
@@ -120,8 +161,18 @@ function critterModel(model) {
     ball(body, 0xff4f46, 0.51, 1.021, 0.42, 0.084);
     for (const [r, z, color] of [[0.51, 0.43, dark], [0.42, 0.53, 0x65defa], [0.337, 0.628, 0x0262ab], [0.23, 0.72, dark]])
       cylinder(body, color, 0, 0.723, z, r, 0.14).rotation.x = Math.PI / 2;
-    ball(body, cream, -0.119, 0.85, 0.803, 0.088);
-    ball(body, 0x69f9fc, 0.091, 0.65, 0.797, 0.044);
+    // Focus marks, shutter dial and a raised iris.
+    block(body, 0x132955, 0, 1.209, 0.21, 0.49, 0.146, 0.126);
+    block(body, 0xc3faff, 0, 1.212, 0.287, 0.308, 0.087, 0.041);
+    cylinder(body, 0xff595f, -0.493, 1.237, 0, 0.11, 0.094);
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      block(body, i % 4 ? 0x176695 : cream, Math.sin(a) * 0.384, 0.723 + Math.cos(a) * 0.384,
+        0.606, 0.031, i % 4 ? 0.04 : 0.077, 0.028).rotation.z = -a;
+    }
+    ball(body, 0x152347, 0, 0.723, 0.791, 0.215, 0.215, 0.065);
+    ball(body, cream, -0.119, 0.85, 0.85, 0.088);
+    ball(body, 0x69f9fc, 0.091, 0.65, 0.858, 0.044);
   } else if (model === "robot") {
     // Accessibility studio bot with a raised human figure on its chest.
     block(body, 0x8a6fdc, 0, 0.466, 0, 0.94, 0.66, 0.74);
@@ -131,6 +182,11 @@ function critterModel(model) {
     ball(body, mint, 0, 1.673, 0, 0.112);
     ball(body, cream, 0, 0.541, 0.404, 0.068);
     for (const s of sides) {
+      for (let i = 0; i < 3; i++)
+        block(body, 0x5c4d94, s * 0.51, 0.957 + 0.078 * i, 0.532, 0.051, 0.032, 0.023);
+      ball(body, 0x6c59b6, s * 0.636, 0.435, 0.197, 0.218, 0.189, 0.167);
+      ball(body, 0x8dfff2, s * 0.636, 0.44, 0.351, 0.103, 0.096, 0.043);
+      block(body, 0xc2faff, s * 0.338, 0.94, 0.529, 0.092, 0.043, 0.027);
       block(body, 0x3cffe4, s * 0.218, 1.06, 0.536, 0.113, 0.244, 0.042);
       ball(body, 0x8262ce, s * 0.72, 1.05, 0, 0.149, 0.244, 0.265);
       ball(body, mint, s * 0.59, 0.475, 0.14, 0.195);
@@ -146,6 +202,16 @@ function critterModel(model) {
       ball(body, 0x784324, s * 0.684, 0.594, 0.089, 0.144, 0.221, 0.224);
       line(body, dark, 0, 0.419, s * 0.175, 0.479, 0.56, 0.05);
     }
+    // Printed packing label, corrugated flap edges and taped corners.
+    for (let i = 0; i < 7; i++) {
+      block(body, dark, -0.492 + i * 0.032, 1.13 + i * 0.004, 0.562, i % 2 ? 0.009 : 0.021, 0.11, 0.014);
+    }
+    for (const s of sides) {
+      block(body, 0xbc5e27, s * 0.575, 1.378, 0.313, 0.61, 0.044, 0.025).rotation.z = s * 0.45;
+      block(body, 0xffcb73, s * 0.574, 0.321, 0.526, 0.162, 0.153, 0.059);
+      for (const y of [0.448, 0.525, 0.602])
+        block(body, 0xffc078, s * 0.694, y, -0.23, 0.018, 0.028, 0.289);
+    }
     eyes(0.569, dark);
   } else if (model === "mailbox") {
     wings(cream);
@@ -153,6 +219,15 @@ function critterModel(model) {
     block(body, mint, 0, 0.716, 0.306, 1.355, 0.896, 0.457);
     for (const s of sides) line(body, cream, 0, 0.522, s * 0.606, 1.066, 0.55, 0.081);
     ball(body, 0xffb72d, 0, 0.498, 0.588, 0.113);
+    ring(body, 0xffdf8c, 0, 0.5, 0.647, 0.121, 0.026);
+    ball(body, 0xff5645, 0, 0.5, 0.702, 0.085, 0.085, 0.037);
+    block(body, 0x16455d, 0, 1.255, 0.11, 0.092, 0.612, 0.118);
+    block(body, 0xff5c45, 0.167, 1.495, 0.11, 0.406, 0.24, 0.134);
+    for (const s of sides) {
+      line(body, 0x006e69, s * 0.608, 0.339, s * 0.287, 0.56, 0.549, 0.046);
+      for (let i = 0; i < 3; i++)
+        block(body, i % 2 ? cream : 0x165191, s * (0.271 + 0.107 * i), 0.328, 0.538, 0.074, 0.063, 0.029).rotation.z = -0.42;
+    }
     eyes(0.592, dark);
   } else if (model === "mushroom") {
     // A task sprite carrying a three-berry crown and a completed task.
@@ -163,11 +238,20 @@ function critterModel(model) {
       ball(body, 0xff9c74, s * 0.65, 0.529, 0, 0.178);
     }
     ball(body, 0xff9351, 0, 1.588, 0, 0.301);
+    for (const s of sides) {
+      ball(body, 0x40b886, s * 0.561, 1.438, -0.07, 0.119, 0.268, 0.08).rotation.z = -s * 0.88;
+      ball(body, 0xffc39c, s * 0.414 - 0.092, 1.259, 0.299, 0.077, 0.052, 0.033);
+      for (let i = 0; i < 3; i++)
+        ball(body, cream, s * (0.245 + 0.075 * i), 1.084, 0.328, 0.023);
+    }
+    ball(body, 0xffebaa, -0.089, 1.682, 0.267, 0.072, 0.055, 0.03);
+    ring(body, 0xffc465, 0, 0.455, 0.509, 0.194, 0.023);
     check(body, 0, 0.455, 0.532, 0.265);
     eyes(0.515, dark);
   }
   for (const s of sides) ball(body, model === "school" ? gold : dark, s * 0.339, 0.16, 0.122, 0.244, 0.156, 0.274);
   batch(body);
+  for (const wing of joints) body.add(wing);
   return body;
 }
 

@@ -83,7 +83,7 @@ kbd {
 .act { bottom: calc(var(--floor) + 65px); background: #ffe477; padding: 10px 20px; font-weight: 950; }
 .act kbd { background: white; }
 #stick, #hop { display: none; }
-#toast { bottom: 25%; padding: 10px 20px; background: #50394bee; color: white; border-radius: 28px; pointer-events: none; }
+#toast { top: max(110px, 19%); padding: 10px 20px; background: #50394bee; color: white; border-radius: 28px; pointer-events: none; }
 #loading { display: grid; place-items: center; background: #a3e8f7; font-size: 20px; }
 dialog {
   border: 4px solid white; border-radius: 30px; width: min(460px, 92vw); color: inherit;
@@ -205,4 +205,45 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
 }
 @media (max-height: 510px) {
   #life { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+}
+
+.cup { color: #9b5415; fill: #ffc337; stroke-width: 1.8; width: 23px; height: 23px; flex-shrink: 0; }
+#challenge {
+  position: absolute; pointer-events: auto; left: calc(clamp(16px, 2.5vw, 36px) + 196px);
+  top: calc(max(22px, env(safe-area-inset-top)) + 77px); padding: 3px 11px 3px 8px;
+  display: flex; align-items: center; gap: 5px; font-size: 14px; color: #774622;
+}
+#challenge.won { background: #ffe778; }
+#challenge strong { font-weight: 1000; }
+.shake { margin-top: 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.shake input { accent-color: #7547a5; width: 19px; height: 19px; }
+.prize {
+  display: flex; align-items: center; gap: 11px; padding: 12px; border-radius: 16px;
+  background: #ffedaf; font-size: 15px; line-height: 1.4; color: #74461c;
+}
+.prize .cup { width: 34px; height: 34px; }
+.beast {
+  display: flex; width: 100%; gap: 11px; align-items: center; text-align: left;
+  padding: 9px 0; border-bottom: 1px solid #e9dbcd; font-size: 13px; color: #765469;
+}
+.beast:hover { scale: 1.02; }
+.beast canvas { width: 58px; height: 58px; border-radius: 18px; flex-shrink: 0; }
+.beast strong { font-size: 16px; font-weight: 1000; color: #4f324b; }
+.beast small { display: block; font-size: 13px; }
+.beast small:first-child { color: #a24c21; }
+.beast svg { margin-left: auto; width: 21px; flex-shrink: 0; }
+.beast.cleared canvas { box-shadow: inset 0 0 0 2px #ffc337, 0 0 0 2px #ffc337; }
+@media (pointer: coarse), (max-width: 700px) {
+  #challenge { top: calc(max(12px, env(safe-area-inset-top)) + 58px); left: 165px; font-size: 12px; padding: 2px 9px; }
+  #challenge .cup { width: 19px; height: 19px; }
+}
+@media (max-height: 510px) and (pointer: fine) and (min-width: 701px) {
+  #life { top: calc(max(22px, env(safe-area-inset-top)) + 77px); }
+}
+@media (pointer: fine) and (min-width: 701px) {
+  .act { left: clamp(136px, 17vw, 270px); }
+}
+@media (max-width: 380px) {
+  .beast { gap: 8px; }
+  .beast canvas { width: 44px; height: 44px; border-radius: 12px; }
 }

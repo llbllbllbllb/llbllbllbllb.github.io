@@ -9,12 +9,16 @@
   <link rel="canonical" href="https://llbllbllbllb.github.io/">
   <link rel="icon" href="assets/sprout.svg">
   <link rel="preload" href="assets/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="island.css?v=5">
-  <script type="module" src="island.js?v=7"></script>
+  <link rel="stylesheet" href="island.css?v=6">
+  <script type="module" src="island.js?v=8"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="star" viewBox="0 0 24 24"><path d="M10.4 3.2Q12 .1 13.6 3.2l2.3 4.5 5 .8q3.4.5 1 3l-3.7 3.6.9 5q.5 3.3-2.6 1.8L12 19.5l-4.5 2.4q-3.1 1.5-2.6-1.8l.9-5-3.7-3.6q-2.4-2.5 1-3l5-.8Z"/></symbol>
+    <symbol id="cup" viewBox="0 0 24 24">
+      <path d="M6 5H2c0 5 2 7 6 7m10-7h4c0 5-2 7-6 7M6 3h12c0 7-1 12-6 12S6 10 6 3ZM12 15v4m-5 2h10l-2-2H9Z"/>
+      <path d="m12 6 1 1.9 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2L9 8.2l2-.3Z" fill="#fff7c0" stroke="none"/>
+    </symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 2v14"/></symbol>
     <symbol id="overview" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></symbol>
     <symbol id="portrait" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></symbol>
@@ -31,6 +35,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C-8 8 6-2 12 6c6-8 20 2 0 15Z"/></svg>
         <div><i></i></div><strong></strong>
       </div>
+      <button id="challenge" class="bubble" title="Monster guide"><svg class="cup" aria-hidden="true"><use href="#cup"/></svg><strong>0/6</strong></button>
       <div id="revive" role="status" hidden></div>
     </div>
     <div id="markers"></div>

@@ -1,8 +1,9 @@
+import { makeChallenge } from "./challenge.js?v=1";
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
-import { makePlayer, reactions } from "./scenery.js?v=5";
+import { makePlayer, reactions } from "./scenery.js?v=6";
 import { address, building, landscape, trail, grade, start, end } from "./village.js?v=6";
-import { makeCombat } from "./combat.js?v=2";
+import { makeCombat } from "./combat.js?v=3";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -241,6 +242,9 @@ function journal() {
   if (playing) find("#return").onclick = () => panel.close();
 }
 
+let shakeEnabled = true;
+try { shakeEnabled = localStorage.getItem("story-trail.shake") !== "off"; } catch { /* Session only. */ }
+
 function instructions() {
   show(
     "How to play",
@@ -248,11 +252,18 @@ function instructions() {
     <p>Follow the road from Waterloo to Asana. Visit all six buildings to collect a star for each chapter.</p>
     <p>Select a building or date to walk to its entrance. Click or tap the road to move along the hill.</p>
     <p>Use WASD, the arrow keys or the joystick to move. Jump with Space or the jump button. Press E or tap Read when you’re close.</p>
-    <p>Each building has its own monster. Press F or tap Spin to hit nearby monsters. Press G or tap Nova to push back a crowd. Nova recharges in 5 seconds.</p>
-    <p>Jump when you see an exclamation mark to dodge. If you run out of health, you’ll return here with full health and all your stars.</p>
+    <p>Each building has its own monster. Press F or tap Spin to hit nearby monsters. Press G or tap Nova to push back a crowd. Nova recharges in ${quest.won ? 3 : 5} seconds.</p>
+    <p>Dodge the marked areas or jump as the attack lands. If you run out of health, you’ll return here with full health and all your stars.</p>
+    <p>Open the trophy to see all six monsters. Defeat each kind once to earn a crown and upgrade Nova.</p>
     <p>Press C or use the view button to switch between the trail and the map. Open the journal to browse every story. Stars are saved in this browser.</p>
+    <label class="shake"><input id="shake" type="checkbox" ${shakeEnabled && !reduce.matches ? "checked" : ""} ${reduce.matches ? "disabled" : ""}>
+      Camera shake${reduce.matches ? " (reduced motion)" : ""}</label>
     <div class="actions"><button class="primary" id="return">Explore</button></div>`,
   );
+  find("#shake").onchange = (event) => {
+    shakeEnabled = event.target.checked;
+    try { localStorage.setItem("story-trail.shake", shakeEnabled ? "on" : "off"); } catch { /* Session only. */ }
+  };
   find("#return").onclick = () => panel.close();
 }
 
@@ -271,7 +282,7 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.17, 225);
 const ray = new T.Raycaster();
 const viewButton = find("#view");
-let player, pose, reward, land, lens, renderer, combat;
+let player, pose, reward, land, lens, renderer, combat, quest, wearCrown;
 let stride = 0,
   elapsed = 0,
   lastFrame = 0,
@@ -477,6 +488,7 @@ function updateView(dt) {
   const angle = T.MathUtils.lerp(portrait ? 0.371 + 0.045 * entryView : 0.262, 1.047, zoom);
   camera.position.set(aim.x, aim.y + distance * Math.sin(angle), aim.z + distance * Math.cos(angle));
   camera.lookAt(aim);
+  if (shakeEnabled && !reduce.matches && !overview && zoom < 0.05 && !panel.open) combat.shakeView(camera, distance);
   camera.updateMatrixWorld();
   scene.fog.near = distance + 14 - zoom * 7;
   scene.fog.far = distance + 48 - zoom * 21;
@@ -513,7 +525,7 @@ function updateView(dt) {
     }
     const clipped = x < -100 || x > width + 100 || y < 70 || y > height - 39 || loc.z > 1 || loc.z < 0;
     const overlaps = placed.some((e) => Math.abs(e.x - left) < e.half + half && Math.abs(e.y - y) < 37);
-    const hud = zoom < 0.6 && y < 143 && (left - half < 240 || left + half > width - 256);
+    const hud = zoom < 0.6 && y < 143 && (left - half < 322 || left + half > width - 256);
     const touch = width < 701 || matchMedia("(pointer: coarse)").matches;
     const controls = zoom < 0.6 && y > height - (touch ? 137 : 91) && (touch || Math.abs(left - width / 2) < half + 334);
     const sharedAction = nearest === s && zoom < 0.4 && y > height - (touch ? 221 : 154);
@@ -542,10 +554,11 @@ function render(now) {
   lastFrame = now;
   elapsed += dt;
   if (!panel.open) walk(dt);
+  if (!panel.open && !overview) quest.update(dt);
   celebrate = Math.max(0, celebrate - dt);
   reward.visible = seen.size === stops.length;
   if (reward.visible) {
-    reward.position.y = 3.15 + (reduce.matches ? 0 : 0.1 * Math.sin(elapsed * 3.5));
+    reward.position.y = (quest.won ? 3.38 : 3.15) + (reduce.matches ? 0 : 0.1 * Math.sin(elapsed * 3.5));
     reward.rotation.y = -player.rotation.y + (reduce.matches ? 0 : elapsed * 1.8);
   }
   for (const s of stops) {
@@ -586,11 +599,12 @@ function init() {
   renderer.shadowMap.type = 1; // PCFShadowMap with adjustable penumbra
   lens = makeLens(renderer, camera);
   land = landscape(scene);
-  ({ player, pose, reward } = makePlayer(scene));
+  ({ player, pose, reward, wearCrown } = makePlayer(scene));
   player.position.set(trail(u), 0, -u);
   player.scale.setScalar(0.83);
   player.rotation.y = -0.28;
-  combat = makeCombat(scene, stops, player, chime);
+  quest = makeChallenge(stops, renderer, wearCrown, show, visit, toast, chime);
+  combat = makeCombat(scene, stops, player, chime, quest);
   for (const s of stops) {
     s.root = building(scene, s);
     s.age = reactionDuration;
