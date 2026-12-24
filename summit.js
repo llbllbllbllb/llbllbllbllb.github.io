@@ -2,54 +2,34 @@ import * as T from "./assets/three-r170.js?v=3";
 import { group, block, ball, line, ring, batch } from "./scenery.js?v=9";
 import { end, grade, trail } from "./village.js?v=8";
 
-// A little window onto the next mountain, behind the two hinged doors.
-function vista() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 384;
-  canvas.height = 448;
-  const c = canvas.getContext("2d");
-  const sky = c.createLinearGradient(0, 0, 0, 448);
-  ["#1779e3", "#6adfff", "#fff3cb", "#ecfcff"].forEach((color, i) => sky.addColorStop(i / 3, color));
-  c.fillStyle = sky;
-  c.fillRect(0, 0, 384, 448);
-  c.fillStyle = "#fffbdd";
-  c.beginPath();
-  c.arc(246, 116, 41, 0, 2 * Math.PI);
-  c.fill();
-  function triangle(color, x, y, l, r, base) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(l, base);
-    c.lineTo(r, base);
-    c.fill();
-  }
-  for (const [x, y] of [[192, 151], [79, 113], [348, 91]]) {
-    triangle("#fffdf5", x, y, x - 193, x + 173, 320);
-    triangle("#8bbfed", x, y, x - 36, x + 173, 320);
-  }
-  c.fillStyle = "#effcff";
-  c.fillRect(0, 286, 384, 162);
-  for (const [x, bottom, size] of [[116, 294, 14], [269, 296, 16], [67, 326, 27], [318, 332, 30],
-    [4, 389, 40], [383, 383, 42]]) {
-    c.fillStyle = "#26405b";
-    c.fillRect(x - 0.13 * size, bottom - size, size * 0.26, size * 1.35);
-    for (let j = 0; j < 3; j++) {
-      const y = bottom - j * size * 1.05, w = size * (1.18 - j * 0.17);
-      triangle("#146381", x, y - 2.1 * size, x - w, x + w, y);
-      triangle("#caefff", x, y - 2.1 * size, x - w * 0.78, x + w * 0.78, y - 0.5 * size);
-    }
-  }
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  return new T.Mesh(new T.PlaneGeometry(3.64, 4.2), new T.MeshBasicMaterial({ map }));
+// Leave the trail and the unlock independent of the optional snow vista.
+function loadVista(material) {
+  const image = new Image();
+  image.onload = () => {
+    const map = new T.CanvasTexture(image);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 4;
+    material.color.set(0xffffff);
+    material.map = map;
+    // Blend the end of the track into the shaded drift below the door.
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+        #include <map_fragment>
+        diffuseColor.rgb = mix(vec3(.64, .72, .95), diffuseColor.rgb, smoothstep(.02, .13, vMapUv.y));
+      `);
+    };
+    material.needsUpdate = true;
+  };
+  image.src = new URL("./assets/alpine/gondola.webp", import.meta.url).href;
 }
 
 export function makeGate(scene) {
   const root = group(scene, trail(end), grade(end), -end);
   const frame = group(root), doors = [], sides = [-1, 1];
   const snow = 0xf4fcff, wood = 0x824332, brass = 0xffb436, blue = 0x195887;
-  const portal = vista();
+  const portal = new T.Mesh(new T.PlaneGeometry(3.64, 4.2), new T.MeshBasicMaterial({ color: 0xcbe7fc }));
+  const lantern = new T.MeshBasicMaterial({ color: 0xffe799 });
+  let requested = false;
   portal.position.set(0, 2.08, -0.29);
   root.add(portal);
   for (const s of sides) {
@@ -58,7 +38,9 @@ export function makeGate(scene) {
     block(frame, 0x795d64, x, 0.34, 0, 0.74, 0.76, 0.76);
     for (const y of [0.79, 3.84]) block(frame, brass, x, y, 0, 0.64, 0.14, 0.66);
     for (const y of [2.57, 3.18]) block(frame, 0x463049, x, y, 0.45, 0.48, 0.13, 0.49);
-    block(frame, 0xffdc68, x, 2.88, 0.45, 0.34, 0.52, 0.37);
+    const lamp = block(root, 0xffdc68, x, 2.88, 0.45, 0.34, 0.52, 0.37);
+    lamp.material = lantern;
+    lamp.castShadow = false;
     ball(frame, snow, x, 3.27, 0.45, 0.26, 0.11, 0.26);
     for (const [y, color, thickness] of [[4.74, 0xc5353d, 0.41], [4.99, snow, 0.3]])
       block(frame, color, s * 1.26, y, 0, 2.97, thickness, 1.4).rotation.z = -s * 0.38;
@@ -87,18 +69,40 @@ export function makeGate(scene) {
     ball(frame, 0xffea68, x, y, 0.89, 0.115);
   }
   batch(frame);
-  const sparkles = Array.from({ length: 20 }, () => ball(root, snow, 0, 0, 0, 0.04));
+  // Let powder spill across the seam between the snowfield and the stone path.
+  const drift = group(root);
+  ball(drift, snow, 0, 0, -0.12, 2.03, 0.14, 0.87);
+  for (const s of sides) {
+    ball(drift, snow, 1.29 * s, 0.05, 0.22, 0.7, 0.19, 0.8);
+    ball(drift, snow, 1.55 * s, 0.02, 0.79, 0.47, 0.13, 0.55);
+  }
+  batch(drift);
+  const sparkles = Array.from({ length: 28 }, (_, i) => {
+    const flake = ball(root, snow, 0, 0, 0, 0.013 + (i % 5) * 0.005);
+    flake.castShadow = flake.receiveShadow = false;
+    return flake;
+  });
   let progress = 0;
   return {
     root,
     get open() { return progress === 1; },
     update(won, u, dt, t, still) {
+      if (won && !requested) {
+        loadVista(portal.material);
+        requested = true;
+      }
       if (won && u > end - 12) progress = still ? 1 : Math.min(1, progress + dt / 1.15);
-      const angle = T.MathUtils.smoothstep(progress, 0, 1) * 1.55;
-      doors.forEach((door, i) => door.rotation.y = sides[i] * angle);
+      const opening = T.MathUtils.smoothstep(progress, 0, 1);
+      drift.visible = progress > 0;
+      drift.scale.y = drift.scale.z = opening;
+      doors.forEach((door, i) => door.rotation.y = sides[i] * opening * 1.55);
       sparkles.forEach((flake, i) => {
         flake.visible = progress > 0 && !still;
-        if (flake.visible) flake.position.set(1.62 * Math.sin(7 * i + t * 0.6), 4 - (i * 1.72 + t) % 4, 0.2 + i % 4 * 0.3);
+        if (flake.visible) flake.position.set(
+          1.43 * Math.sin(7 * i) + 0.23 * Math.sin(t * 1.3 + i),
+          4 - (i * 1.72 + t * (0.55 + i % 5 * 0.15)) % 4,
+          0.2 + i % 4 * 0.29,
+        );
       });
     },
   };

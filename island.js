@@ -1,5 +1,5 @@
 import { alpineAssets } from "./alpine.js?v=2";
-import { makeGate } from "./summit.js?v=2";
+import { makeGate } from "./summit.js?v=3";
 import { makeSnowboard } from "./snowboard.js?v=3";
 import { makeChallenge } from "./challenge.js?v=5";
 import { makeLens } from "./lens.js?v=4";
@@ -320,7 +320,7 @@ function walkToGate() {
   if (combat.down) return;
   stopWalking();
   cameraMode(false);
-  route = { u: end, lane: 0 };
+  route = { u: end, lane: 0, viaBend: u < end - 5 };
 }
 
 function returnToTrail() {
@@ -452,12 +452,14 @@ function walk(dt) {
   const delta = 5.8 * dt,
     prev = u;
   if (route) {
-    const du = route.u - u,
-      dl = route.lane - lane;
+    // On the guided walk, take the inside of the last bend to clear the balcony.
+    const bend = route.viaBend && u > end - 10 && u < end - 3.5;
+    const du = (bend ? end - 3.5 : route.u) - u,
+      dl = (bend ? -1.25 : route.lane) - lane;
     const scale = Math.min(1, delta / Math.max(0.00001, Math.hypot(du, dl)));
     u += du * scale;
     lane += dl * scale;
-    if (scale === 1) route = null;
+    if (scale === 1 && !bend) route = null;
   } else {
     if ((turn || climb) && overview) cameraMode(false);
     u = T.MathUtils.clamp(u + climb * delta, start, end);
@@ -527,16 +529,21 @@ function updateView(dt) {
     -u - (portrait ? 4.13 + 1.89 * entryView : 3.9),
   );
   center.x = T.MathUtils.lerp(center.x, 0.45, summit);
+  // Bring the open doorway into focus on the final stretch, especially on phones.
+  const approach = quest.won && !reduce.matches ? T.MathUtils.smoothstep(u, end - 8, end - 1) : 0;
+  center.y = T.MathUtils.lerp(center.y, grade(end) + 2.45, approach);
+  center.z = T.MathUtils.lerp(center.z, -u - 1.4, approach);
   center.lerp(new T.Vector3(0, 8, -29), zoom);
   aim.lerp(center, ease);
   const mapDist = 46 / Math.tan((camera.fov * pi) / 360);
-  distance = T.MathUtils.lerp(
-    portrait ? Math.min(40.5, Math.max(34.7, (16.35 + 1.93 * entryView) / camera.aspect)) : 20.45,
-    mapDist,
-    zoom,
-  );
+  const trailDist = portrait ? Math.min(40.5, Math.max(34.7, (16.35 + 1.93 * entryView) / camera.aspect)) : 20.45;
+  const gateDist = portrait ? Math.max(15, 6.7 / camera.aspect) : 12.4;
+  distance = T.MathUtils.lerp(T.MathUtils.lerp(trailDist, gateDist, approach), mapDist, zoom);
   const angle = T.MathUtils.lerp(portrait ? 0.371 + 0.045 * entryView : 0.262, 1.047, zoom);
-  camera.position.set(aim.x, aim.y + distance * Math.sin(angle), aim.z + distance * Math.cos(angle));
+  // Look past the Asana balcony as the path bends around it.
+  const yaw = -0.11 * approach * (1 - zoom);
+  const depth = distance * Math.cos(angle);
+  camera.position.set(aim.x + depth * Math.sin(yaw), aim.y + distance * Math.sin(angle), aim.z + depth * Math.cos(yaw));
   camera.lookAt(aim);
   if (shakeEnabled && !reduce.matches && !overview && zoom < 0.05 && !panel.open) combat.shakeView(camera, distance);
   camera.updateMatrixWorld();
