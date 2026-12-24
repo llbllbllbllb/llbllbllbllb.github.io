@@ -1,5 +1,5 @@
 import * as T from "./assets/three-r170.js?v=3";
-import { group, block, ball, line, ring, batch } from "./scenery.js?v=8";
+import { group, block, ball, line, ring, batch } from "./scenery.js?v=9";
 import { end, grade, trail } from "./village.js?v=8";
 
 // A little window onto the next mountain, behind the two hinged doors.

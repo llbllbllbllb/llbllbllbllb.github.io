@@ -1,12 +1,12 @@
+import { alpineAssets, forest, piste, rockMaterial } from "./alpine.js?v=1";
 import * as T from "./assets/three-r170.js?v=3";
-import { group, shape, block, ball, badge, batch } from "./scenery.js?v=8";
+import { group, shape, block, badge, batch } from "./scenery.js?v=9";
 
 export const finish = 720;
 export const center = d => 5.5 * Math.sin(d / 34) - 3 * Math.sin(d / 21);
 export const grade = d => -0.175 * d;
 export const pitch = Math.atan(grade(1));
 const sides = [-1, 1], snow = 0xeaf7ff, red = 0xf33f44, ink = 0x253953;
-const cone = new T.CylinderGeometry(0.04, 1, 1, 10);
 const pole = new T.CylinderGeometry(1, 1, 1, 8);
 const pebble = new T.SphereGeometry(1, 9, 6);
 
@@ -21,133 +21,33 @@ function texture(w, h, paint) {
   return map;
 }
 
-function sky(random) {
-  return texture(2048, 1024, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, 440);
-    g.addColorStop(0, "#429de5");
-    g.addColorStop(0.53, "#a7e4ff");
-    g.addColorStop(1, "#fff3e1");
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    const glow = c.createRadialGradient(1210, 114, 33, 1210, 114, 220);
-    glow.addColorStop(0, "#fffbd7");
-    glow.addColorStop(0.05, "#fff2c480");
-    glow.addColorStop(1, "#fff8cc00");
-    c.fillStyle = glow;
-    c.fillRect(0, 0, w, h);
-    function face(color, ...points) {
-      c.fillStyle = color;
-      c.beginPath();
-      for (const [x, y] of points) c.lineTo(x, y);
-      c.fill();
-    }
-    for (let i = 0; i < 3; i++) {
-      for (let x = -110; x < w + 200; x += 185 + random() * 220) {
-        const y = 85 + i * 68 + random() * 92 + 74 * Math.exp(-(((x - 1210) / 163) ** 2));
-        const peak = [x, y], left = [x - 360, 446], right = [x + 370, 446];
-        face(["#b9d8f0", "#8bb7e1", "#6095c9"][i], left, peak, right);
-        const fold = [x + 20, y + 80];
-        face("#d8efff", peak, fold, [x - 30, y + 54], [x - 46, y + 81],
-          [x - 53, y + 61], [x - 100, y + 105]);
-        face("#ffffff", peak, [x + 147, y + 149], [x + 98, y + 127], [x + 60, y + 83],
-          [x + 65, y + 127], fold, [x + 45, y + 198], [x - 9, y + 110]);
-        face("#ffffff77", peak, [x - 64, y + 81], [x - 15, y + 43], fold);
-      }
-    }
-    for (let i = 0; i < 4; i++) {
-      c.fillStyle = ["#a4cbe8", "#95bde3", "#739cca", "#507da2"][i];
-      c.beginPath();
-      c.moveTo(0, 480);
-      for (let x = 0; x <= w; x += 4) {
-        const y = 258 + i * 32 + Math.sin(x / 168 + 2 * i) * 34;
-        c.lineTo(x, y - random() * 9);
-      }
-      c.lineTo(w, 480);
-      c.fill();
-    }
-    const haze = c.createLinearGradient(0, 136, 0, 350);
-    haze.addColorStop(0, "#c5e5ff00");
-    haze.addColorStop(1, "#c5e5ff");
-    c.fillStyle = haze;
-    c.fillRect(0, 0, w, h);
-  });
-}
-
-// The snow, boundary poles and collision rows use the same downhill coordinates.
-function piste(scene, random) {
-  const map = texture(1024, 2048, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, w, 0);
-    for (const [stop, color] of [[0, "#95b7dc"], [0.18, "#c4dbf3"], [0.28, "#f2f9ff"],
-      [0.7, "#edf6ff"], [0.82, "#c0d9f4"], [1, "#85a8ce"]]) g.addColorStop(stop, color);
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      c.fillStyle = random() < 0.6 ? "#7ca8c526" : "#ffffffbd";
-      c.beginPath();
-      c.ellipse(random() * w, random() * h, random() * 3, random() * 9, 0, 0, 7);
-      c.fill();
-    }
-    for (let k = 0; k < 8; k++) {
-      const x = 190 + random() * 620;
-      for (const side of sides) {
-        c.beginPath();
-        for (let y = 0; y <= h; y += 4)
-          c.lineTo(x + side * 5 + 84 * Math.sin(2 * Math.PI * y / h + k), y);
-        c.lineWidth = 2;
-        c.strokeStyle = "#649acf33";
-        c.stroke();
-      }
-    }
-  });
-  const surface = new T.MeshStandardMaterial({ map });
-  const edges = [-26, -12, -9, -7.4, -6, 0, 6, 7.4, 9, 12, 26];
-  for (let start = -64; start < finish + 100; start += 64) {
-    const pos = [], uv = [], index = [];
-    for (let k = 0; k <= 32; k++) {
-      const d = start + 2 * k;
-      for (let j = 0; j < edges.length; j++) {
-        const x = edges[j];
-        const bank = Math.max(0, Math.abs(x) - 7) * (0.36 + 0.13 * Math.sin(d / 5 + x));
-        pos.push(center(d) + x, grade(d) + bank, -d);
-        uv.push(T.MathUtils.clamp(x / 24 + 0.5, 0, 1), k / 32);
-        const a = k * edges.length + j, b = a + edges.length;
-        if (k < 32 && j < edges.length - 1) index.push(a, a + 1, b, b, a + 1, b + 1);
-      }
-    }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3));
-    geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(uv), 2));
-    geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    const part = new T.Mesh(geometry, surface);
-    part.receiveShadow = true;
-    scene.add(part);
+function raceFlags() {
+  const cloth = new T.PlaneGeometry(1.04, 0.68, 14, 6);
+  const v = cloth.attributes.position;
+  for (let i = 0; i < v.count; i++) {
+    const u = v.getX(i) + 0.52, y = v.getY(i);
+    v.setXYZ(i, u, y - 0.13 * u * u, u * (0.13 * Math.sin(8 * u + y) + 0.17));
   }
-}
-
-function fir(parent, x, y, z, size) {
-  const p = group(parent, x, y, z);
-  p.scale.setScalar(size);
-  p.rotation.y = x * 1.37;
-  shape(p, pole, 0x573e45, 0, 0.51, 0, 0.18, 1.35, 0.18);
-  for (let j = 0; j < 3; j++) {
-    const radius = 1.26 - 0.22 * j, h = 1.55 + 0.89 * j;
-    shape(p, cone, j % 2 ? 0x157576 : 0x175066, 0, h, 0, radius, 1.97, radius);
-    shape(p, cone, snow, 0, h + 0.33, 0, radius * 0.95, 1.82, radius * 0.95);
-    shape(p, pebble, snow, 0, h - 0.48, 0, radius * 0.97, 0.21, radius * 0.97);
-    for (let k = 0; k < 4; k++) {
-      const a = k * 1.57 + j;
-      const offset = radius * 0.61;
-      shape(p, pebble, snow, offset * Math.cos(a), h - 0.54, offset * Math.sin(a), radius * 0.37, 0.26, radius * 0.37);
-    }
-  }
-}
-
-function rock(parent, x, y, z) {
-  const b = shape(parent, pebble, 0x536080, x, y + 0.32, z, 1.11, 0.77, 0.83);
-  b.rotation.z = 0.23;
-  shape(parent, pebble, snow, x + 0.06, y + 0.87, z, 0.86, 0.29, 0.65).rotation.z = 0.23;
-  shape(parent, pebble, 0x7988a6, x - 0.83, y + 0.14, z + 0.32, 0.46, 0.38, 0.43);
+  cloth.computeVertexNormals();
+  const materials = sides.map(side => {
+    const map = texture(256, 128, c => {
+      c.fillStyle = side < 0 ? "#dd2032" : "#0060a8";
+      c.fillRect(0, 0, 256, 128);
+      c.fillStyle = "#fcf9e8";
+      c.fillRect(0, 0, 18, 128);
+      c.fillRect(199, 0, 10, 128);
+      c.fillRect(216, 0, 4, 128);
+    });
+    return new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.92 });
+  });
+  return (scene, x, y, z, side) => {
+    const flag = new T.Mesh(cloth, materials[side > 0 ? 1 : 0]);
+    flag.scale.x = side;
+    flag.position.set(x, y, z);
+    flag.rotation.y = Math.sin(z) * 0.22;
+    flag.castShadow = flag.receiveShadow = true;
+    scene.add(flag);
+  };
 }
 
 function ramp(parent, x, y, z) {
@@ -183,32 +83,33 @@ export function mountain() {
   let seed = 186;
   const random = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296;
   const scene = new T.Scene(), items = [];
-  scene.background = sky(random);
-  scene.fog = new T.Fog(0xc5e5ff, 26, 86);
-  const sun = new T.DirectionalLight(0xffeed2, 2.42);
+  scene.background = alpineAssets().range;
+  const { fir, build } = forest(scene, center, grade, random);
+  const rock = rockMaterial();
+  scene.fog = new T.Fog(0x7797b9, 25, 139);
+  const sun = new T.DirectionalLight(0xffe8cc, 3.25);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
-  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.045;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xc0dbff, 0xc1beff, 1.72));
-  piste(scene, random);
+  sun.shadow.radius = 2.3;
+  scene.add(sun, sun.target, new T.HemisphereLight(0xacc9f4, 0xd3e4ff, 1.84));
+  piste(scene, center, grade, finish);
+  const flag = raceFlags();
   for (let base = -16; base < finish + 80; base += 40) {
     const woods = group(scene);
     for (let d = base; d < base + 40; d += 8) {
       for (const s of sides) {
         const x = center(d) + s * 7.3;
-        shape(woods, pole, ink, x, grade(d) + 1, -d, 0.067, 2.35, 0.067);
-        shape(woods, pole, red, x, grade(d) + 1.57, -d, 0.09, 0.93, 0.09);
-        shape(woods, pebble, snow, x, grade(d) + 2.16, -d, 0.12, 0.12, 0.12);
-        if (d % 16 === 0) {
-          block(woods, s < 0 ? red : 0x008ece, x + s * 0.56, grade(d) + 1.61, -d, 1.12, 0.78, 0.07);
-          block(woods, snow, x + s * 0.85, grade(d) + 1.61, -d + 0.04, 0.19, 0.78, 0.04);
-        }
-        for (let j = 0; j < 4; j++) {
-          const t = d + 7 * random(), offset = 8.8 + 2.7 * j + random();
-          fir(woods, center(t) + s * offset, grade(t) + (offset - 8) * 0.26, -t, 0.84 + random() * 1.04);
+        shape(woods, pole, ink, x, grade(d) + 1, -d, 0.047, 2.35, 0.047);
+        shape(woods, pole, red, x, grade(d) + 1.57, -d, 0.056, 0.93, 0.056);
+        shape(woods, pebble, snow, x, grade(d) + 2.16, -d, 0.068, 0.068, 0.068);
+        if (d % 16 === 0) flag(scene, x, grade(d) + 1.68, -d, s);
+        for (let j = 0; j < 7; j++) {
+          const t = d + 8 * random(), offset = 9.1 + 2.6 * j + 2.3 * random();
+          const glade = 0.79 + 0.24 * Math.sin(t / 29 + s * 2.1);
+          fir(t, s * offset, (5 + 9 * random() + j * 0.55) * glade);
         }
       }
     }
@@ -232,12 +133,12 @@ export function mountain() {
     for (const lane of obstacles) {
       const tree = i > 1 && (i + lane / 4) % 3 === 0;
       const x = center(d) + lane;
-      if (tree) fir(row, x, grade(d), -d, 0.91);
-      else rock(row, x, grade(d), -d);
+      if (tree) fir(d, lane, 5.2);
+      else rock(scene, x, grade(d), -d);
       items.push({ d, lane, type: tree ? "tree" : "rock" });
       if (lane && i % 2 === 0) {
         const edge = Math.sign(lane) * 6.28;
-        fir(row, center(d) + edge, grade(d), -d, 0.76);
+        fir(d, edge, 4.35);
         items.push({ d, lane: edge, type: "tree" });
       }
     }
@@ -246,7 +147,7 @@ export function mountain() {
       ramp(row, center(d) + path, grade(d), -d);
       items.push({ d, lane: path, type: "ramp" });
     }
-    batch(row);
+    if (boost) batch(row);
     for (let k = 0; k < 3; k++) {
       const t = d + 5 * k - (boost ? 0 : 6);
       const mesh = star.clone();
@@ -256,21 +157,49 @@ export function mountain() {
       items.push({ d: t, lane: path, type: "star", mesh });
     }
   });
+  build();
   finishLine(scene);
+  const glass = new T.MeshStandardMaterial({ map: scene.background.clone(), color: 0x85a6be, roughness: 0.25 });
+  glass.map.repeat.set(0.22, 0.87);
   const lifts = [55, 238, 414, 633].map(crossing => {
     const cable = group(scene, center(crossing), grade(crossing) + 12, -crossing);
-    block(cable, ink, 0, 0, 0, 76, 0.08, 0.08).rotation.z = Math.atan(0.13);
-    const car = group(scene, 0, 0, -crossing);
-    block(car, ink, 0, -0.59, 0, 0.15, 1.25, 0.15);
-    block(car, ink, 0, 0, 0, 1.06, 0.24, 0.34).rotation.z = Math.atan(0.13);
-    block(car, red, 0, -2.16, 0, 2.8, 2.42, 2.24);
-    block(car, snow, 0, -1.03, 0, 2.92, 0.29, 2.35);
+    const steel = 0x3e464e;
     for (const s of sides) {
-      block(car, 0x284563, 0.66 * s, -1.96, 1.06, 1.13, 1.18, 0.29);
-      block(car, 0x72b6ce, 0.66 * s, -1.67, 1.21, 0.96, 0.14, 0.02);
-      block(car, 0x284563, 1.37 * s, -1.96, 0, 0.26, 1.18, 1.7);
+      shape(cable, pole, steel, 0, 0, 0.17 * s, 0.034, 76, 0.034).rotation.z = Math.atan(0.13) - Math.PI / 2;
+      const tower = group(cable, s * 17, s * 17 * 0.13, 0);
+      shape(tower, pole, 0x67707b, 0, -7.5, 0, 0.27, 14.8, 0.27);
+      block(tower, steel, 0, -0.55, 0, 2.75, 0.21, 1.09).rotation.z = 0.13;
+      for (let i = -2; i <= 2; i++)
+        shape(tower, pole, ink, i * 0.52, i * 0.068 - 0.23, 0, 0.21, 0.6, 0.21).rotation.x = Math.PI / 2;
+    }
+    batch(cable);
+    const car = group(scene, 0, 0, -crossing);
+    car.rotation.y = 0.24;
+    block(car, steel, 0.12, -0.72, 0, 0.13, 1.44, 0.2).rotation.z = 0.16;
+    block(car, ink, 0, 0, 0, 1.06, 0.21, 0.44).rotation.z = Math.atan(0.13);
+    block(car, steel, 0.2, -1.23, 0, 1.12, 0.16, 0.64);
+    block(car, 0x252934, 0, -2.5, 0, 3.04, 2.48, 2.28);
+    block(car, 0xc82d20, 0, -3.32, 0, 3.05, 0.72, 2.31);
+    block(car, 0x222228, 0, -3.72, 0, 2.64, 0.2, 1.99);
+    block(car, 0xe1e2df, 0, -1.42, 0, 3.15, 0.21, 2.39);
+    block(car, snow, 0, -1.33, 0, 3, 0.16, 2.18);
+    for (const s of sides) {
+      block(car, 0xe6e2d9, 0, -3.16, s * 1.157, 2.94, 0.062, 0.035);
+      block(car, ink, 0, -3.32, s * 1.16, 0.04, 0.73, 0.03);
+      block(car, 0x535a60, 0, -3.46, s * 1.2, 2.92, 0.057, 0.07);
+      for (let j = -1; j <= 1; j++) {
+        block(car, steel, j * 0.71, -3.37, s * 1.19, 0.042, 0.26, 0.075);
+        block(car, 0x2b2a2d, j * 0.71, -3.75, s * 1.26, 0.39, 0.42, 0.27);
+      }
     }
     batch(car);
+    for (const s of sides) {
+      for (const face of [0, 1]) {
+        const pane = new T.Mesh(new T.RoundedBoxGeometry(face ? 0.17 : 1.29, 1.28, face ? 1.9 : 0.16, 3, 0.08), glass);
+        pane.position.set(face ? 1.45 * s : 0.7 * s, -2.23, face ? 0 : 1.12);
+        car.add(pane);
+      }
+    }
     return { crossing, car };
   });
   return { scene, items, sun, lifts };

@@ -1,11 +1,12 @@
-import { makeGate } from "./summit.js?v=1";
-import { makeSnowboard } from "./snowboard.js?v=1";
-import { makeChallenge } from "./challenge.js?v=4";
+import { alpineAssets } from "./alpine.js?v=1";
+import { makeGate } from "./summit.js?v=2";
+import { makeSnowboard } from "./snowboard.js?v=2";
+import { makeChallenge } from "./challenge.js?v=5";
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
-import { makePlayer, reactions } from "./scenery.js?v=8";
+import { makePlayer, reactions } from "./scenery.js?v=9";
 import { address, building, landscape, trail, grade, start, end } from "./village.js?v=8";
-import { makeCombat } from "./combat.js?v=6";
+import { makeCombat } from "./combat.js?v=7";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -611,6 +612,7 @@ function render(now) {
   elapsed += dt;
   if (!panel.open) walk(dt);
   if (!panel.open && !overview) quest.update(dt);
+  if (quest.won && (u > 45 || route?.u === end)) alpineAssets();
   gate.update(quest.won, u, dt, elapsed, reduce.matches);
   if (u >= end - 0.05 && quest.won && !quest.celebrating && gate.open && !panel.open && !overview && !combat.down) {
     stopWalking();

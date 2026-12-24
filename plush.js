@@ -288,22 +288,26 @@ export function bunny(scene, badge, makeCrown) {
       feet[i].rotation.x = -0.37 * Math.cos(stride) * step * s + air * s * 0.46;
     }
   }
-  // The bindings hold both feet still. Flex the torso and reach for balance.
-  function ride(turn, air, time) {
+  // The feet stay in the bindings. Let the ankles absorb part of the
+  // board angle, with more hip flexion on the heel edge.
+  function ride(edge, lead, air, landing, time) {
     pivot.rotation.set(0, 0, 0);
     pivot.position.y = 0;
-    body.scale.set(1, 0.92 + air * 0.08, 1);
-    body.position.y = 0;
-    body.rotation.set(0.12, -0.14, -turn * 0.26);
-    head.rotation.set(-0.18, -0.23 + 0.14 * turn, 0.08 * Math.sin(time * 3));
+    const heel = Math.max(0, -edge), toe = Math.max(0, edge);
+    const pressure = Math.abs(edge);
+    const flex = 0.13 * heel + 0.07 * toe + 0.15 * landing + 0.08 * air;
+    body.scale.set(1, 0.95 - flex, 1);
+    body.position.set(-0.048 * Math.abs(lead), -0.03 * flex, 0.07 * lead - 0.1 * heel);
+    body.rotation.set(0.06 - 0.36 * toe + 0.58 * heel, -0.24, 0.046 + 0.065 * Math.abs(lead));
+    head.rotation.set(-0.17 - 0.21 * edge, -0.57 + lead * 0.18, 0.025 * Math.sin(time * 3));
     scarf.rotation.set(-0.65, 0, -0.65);
     for (let i = 0; i < 2; i++) {
       const s = sides[i];
       feet[i].position.set(s * 0.278, 0.189, 0.071);
       feet[i].rotation.x = 0;
       eyes[i].scale.y = 1;
-      ears[i].rotation.set(-0.4 + 0.09 * Math.sin(time * 7), 0, -s * 0.45 - turn * 0.18);
-      arms[i].rotation.set(-0.27, 0, s * (1.06 + air * 0.54) - turn * 0.44);
+      ears[i].rotation.set(-0.31 + 0.07 * Math.sin(time * 7), 0, -s * 0.44 - 0.1 * lead);
+      arms[i].rotation.set(-0.22 - 0.34 * heel + 0.25 * toe, 0, s * (0.85 + air * 0.61 + 0.31 * pressure) + 0.24 * lead);
     }
   }
   return { player, reward, pose, ride, wearCrown() { crown.visible = true; bud.visible = false; } };

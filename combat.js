@@ -1,6 +1,6 @@
 import { makeMove, moves } from "./moves.js?v=3";
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=8";
+import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=9";
 import { grade, trail, start, end } from "./village.js?v=8";
 
 const { clamp, smoothstep } = T.MathUtils;

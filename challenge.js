@@ -1,6 +1,6 @@
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter } from "./scenery.js?v=8";
-import { kinds } from "./combat.js?v=6";
+import { makeCritter } from "./scenery.js?v=9";
+import { kinds } from "./combat.js?v=7";
 import { moves } from "./moves.js?v=3";
 
 const saveKey = "story-trail.champions.1";

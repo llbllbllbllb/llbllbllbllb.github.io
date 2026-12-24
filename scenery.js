@@ -1,6 +1,6 @@
 import * as T from "./assets/three-r170.js?v=3";
 
-import { bunny } from "./plush.js?v=7";
+import { bunny } from "./plush.js?v=8";
 const cream = 0xfff6dc;
 const ink = 0x452c4b;
 
