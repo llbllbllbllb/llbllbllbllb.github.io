@@ -1,6 +1,6 @@
-import { alpineAssets } from "./alpine.js?v=1";
+import { alpineAssets } from "./alpine.js?v=2";
 import { makeGate } from "./summit.js?v=2";
-import { makeSnowboard } from "./snowboard.js?v=2";
+import { makeSnowboard } from "./snowboard.js?v=3";
 import { makeChallenge } from "./challenge.js?v=5";
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";

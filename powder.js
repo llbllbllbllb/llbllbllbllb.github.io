@@ -1,4 +1,4 @@
-import { alpineAssets, forest, piste, rockMaterial } from "./alpine.js?v=1";
+import { alpineAssets, forest, piste, rockMaterial } from "./alpine.js?v=2";
 import * as T from "./assets/three-r170.js?v=3";
 import { group, shape, block, badge, batch } from "./scenery.js?v=9";
 
@@ -95,7 +95,7 @@ export function mountain() {
   sun.shadow.normalBias = 0.045;
   sun.shadow.radius = 2.3;
   scene.add(sun, sun.target, new T.HemisphereLight(0xacc9f4, 0xd3e4ff, 1.84));
-  piste(scene, center, grade, finish);
+  const snowpack = piste(scene, center, grade, finish);
   const flag = raceFlags();
   for (let base = -16; base < finish + 80; base += 40) {
     const woods = group(scene);
@@ -202,5 +202,5 @@ export function mountain() {
     }
     return { crossing, car };
   });
-  return { scene, items, sun, lifts };
+  return { scene, items, sun, lifts, snowpack };
 }

@@ -1,9 +1,9 @@
-import { loadingAlpine } from "./alpine.js?v=1";
+import { drift, loadingAlpine } from "./alpine.js?v=2";
 import { makeCarve } from "./carve.js?v=1";
-import { makeTracks } from "./tracks.js?v=1";
+import { makeTracks } from "./tracks.js?v=2";
 import * as T from "./assets/three-r170.js?v=3";
 import { group, block, ball, batch } from "./scenery.js?v=9";
-import { mountain, center, finish, grade, pitch } from "./powder.js?v=2";
+import { mountain, center, finish, grade, pitch } from "./powder.js?v=3";
 
 const bestKey = "story-trail.crown-run.1";
 const { clamp, smoothstep } = T.MathUtils;
@@ -29,7 +29,7 @@ function board(parent) {
 
 // The rider changes scenes, keeping the crown and the original plush model.
 export function makeSnowboard({ player, ride, reward, camera, renderer, lens, keys, analog, reduce, show, returnToTrail }) {
-  const { scene, items, sun, lifts } = mountain();
+  const { scene, items, sun, lifts, snowpack } = mountain();
   const slope = group(scene), rig = group(slope);
   slope.rotation.x = pitch;
   board(rig);
@@ -60,6 +60,7 @@ export function makeSnowboard({ player, ride, reward, camera, renderer, lens, ke
     ended = false;
     carve.reset();
     tracks.clear();
+    snowpack.clear();
     d = lane = height = velocity = guard = trick = score = stars = note = 0;
     wait = 0;
     time = -3;
@@ -182,14 +183,19 @@ export function makeSnowboard({ player, ride, reward, camera, renderer, lens, ke
     const still = reduce.matches;
     const air = Math.min(1, height / 2);
     const edge = carve.roll;
+    const contact = 1 - smoothstep(height, 0, 0.4);
+    const pressure = carve.compression;
+    const float = drift(lane, d) * contact;
     const liftEdge = 0.42 * Math.abs(Math.sin(edge)) - 0.029 * Math.cos(edge);
-    slope.position.set(x, y + height, -d);
+    slope.position.set(x, y + height + float, -d);
     const spin = trick && !still ? Math.PI * 2 * smoothstep(trick, 0, flightDuration) : 0;
     // Y steers the nose. X rotates about the long axis after yaw.
-    rig.rotation.set(edge, -Math.PI / 2 - carve.heading + spin, air * 0.14, "YXZ");
-    rig.position.y = liftEdge;
+    const nose = contact * (0.07 + 0.026 * Math.abs(edge) - 0.035 * pressure);
+    rig.rotation.set(edge, -Math.PI / 2 - carve.heading + spin, air * 0.14 - nose, "YXZ");
+    rig.position.y = liftEdge - contact * (0.085 + 0.05 * Math.abs(edge) + 0.095 * pressure);
     ride(edge, carve.lead, air, carve.compression, still ? 0 : time);
-    tracks.update(x, d, carve.heading, edge, time, height, carve.compression, still);
+    snowpack.press(lane, d, edge, pressure, height > 0);
+    tracks.update(x, d, float, carve.heading, edge, time, height, pressure, still);
     for (const item of items) {
       if (!item.mesh) continue;
       item.mesh.visible = !item.used && item.d > d - 3 && item.d < d + 72;
@@ -202,13 +208,13 @@ export function makeSnowboard({ player, ride, reward, camera, renderer, lens, ke
     }
     const portrait = camera.aspect < 1;
 
-    const behind = portrait ? 10.8 : 8.3;
-    const lift = portrait ? 7.5 : 5.83;
+    const behind = portrait ? 11.1 : 9.25;
+    const lift = portrait ? 7.5 : 5.97;
     const pan = center(d + 14) - center(d);
     camera.fov = portrait ? 65 : 53;
     camera.updateProjectionMatrix();
     camera.position.set(x - 0.12 * lane, y + lift + (still ? 0 : height * 0.2), -d + behind);
-    camera.lookAt(x - 0.32 * lane + pan * 0.5, y + lift - (behind + 6) * 0.368, -d - 6);
+    camera.lookAt(x - 0.32 * lane + pan * 0.5, y + lift - (behind + 6) * 0.392, -d - 6);
     const sky = scene.background;
     const vertical = portrait ? 2.05 : 1.81;
     const span = Math.min(1, vertical * camera.aspect / 3);

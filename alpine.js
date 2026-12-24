@@ -58,27 +58,21 @@ export function alpineAssets() {
 function snowMaterial() {
   const { snow, relief } = alpineAssets();
   const surface = new T.MeshStandardMaterial({
-    map: snow, normalMap: relief, normalScale: new T.Vector2(0.64, 0.64),
-    roughness: 0.84, vertexColors: true,
+    map: snow, normalMap: relief, normalScale: new T.Vector2(0.36, 0.36),
+    roughness: 0.94, vertexColors: true,
   });
   surface.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
       #include <map_fragment>
-      // A second scale breaks up the scan's tiling. The piste carries fine
-      // grooming grooves interrupted by the tracks of earlier descents.
-      vec2 p = vMapUv * 4.;
-      float wear = texture2D(map, vMapUv * 0.277 + .32).r;
-      float groove = sin(95. * p.x) * (1. - smoothstep(.012,.075,fwidth(p.x)));
-      float cut = 0.;
-      for(int j=0; j<4; j++){
-        float k=float(j);
-        float line = p.x + 2.6*sin(p.y*(.12+.024*k)+k*2.) + k*1.86;
-        float r = abs(fract(line/7.)-.5)*7.;
-        cut += 1.-smoothstep(.018,.05+fwidth(line),abs(r-.136));
-      }
-      vec3 clean = mix(diffuseColor.rgb, vec3(.38), .52);
-      diffuseColor.rgb = clean * vec3(1.64, 1.80, 1.93) * (1. + .35*(wear-.38))
-        * (1.+.053*groove - .124*cut);
+      // Fine loose grains over a continuous layer of untouched snow.
+      float frost = texture2D(map, vMapUv * .41 + .32).r;
+      vec2 grain = floor(vMapUv * 284.);
+      float glint = fract(52.982 * fract(dot(grain, vec2(.06711, .00584))));
+      float nearField = 1. - smoothstep(.6, 1.7, length(fwidth(vMapUv * 284.)));
+      float crystal = smoothstep(.982, 1., glint) * nearField;
+      float powder = clamp(dot(diffuseColor.rgb, vec3(.3333)), .31, .49);
+      diffuseColor.rgb = vec3(.675, .722, .797) *
+        (1. + .37*(powder-.38) + .12*(frost-.38) + .32*crystal);
     `);
   };
   return surface;
@@ -92,25 +86,37 @@ function bank(x, d) {
     Math.min(1, edge) * (0.22 + 0.158 * drift);
 }
 
+// Low wind pillows shared by the rider and the surface. Keep the central
+// run shallow enough that the same rocks, ramps and stars stay playable.
+export function drift(x, d) {
+  const wind = Math.sin(x * 0.81 + d * 0.4 + Math.sin(d * 0.74)) * 0.055 +
+    Math.sin(x * 1.36 - d * 0.49) * 0.036 + Math.sin(x * 2.42 + d * 0.83) * 0.018;
+  return wind * (1 + 1.3 * T.MathUtils.smoothstep(Math.abs(x), 3.6, 8));
+}
+
 export function piste(scene, center, grade, finish) {
   const material = snowMaterial();
-  const edges = [-40, -22, -18, -15, -13, -11, -10, -9, -8.5, -8, -7.6, -7.25, -6.95, -6.7, -6.55, -6, -3,
-    0, 3, 6, 6.55, 6.7, 6.95, 7.25, 7.6, 8, 8.5, 9, 10, 11, 13, 15, 18, 22, 40];
-  for (let start = -64; start < finish + 120; start += 64) {
+  const outer = [8.5, 9, 10, 11, 13, 15, 18, 22, 40];
+  const edges = [...outer.map(x => -x).reverse(),
+    ...Array.from({length: 129}, (_, i) => i / 8 - 8), ...outer];
+  const columns = edges.length, rows = [], touched = new Map();
+  const perMetre = 5, length = 16, steps = length * perMetre;
+  for (let start = -16; start < finish + 112; start += length) {
     const pos = [], uv = [], colors = [], index = [];
-    for (let k = 0; k <= 128; k++) {
-      const d = start + k * 0.5;
-      for (let j = 0; j < edges.length; j++) {
+    const geometry = new T.BufferGeometry();
+    for (let k = 0; k <= steps; k++) {
+      const row = start * perMetre + k, d = row / perMetre;
+      if (row >= 0) (rows[row] ??= []).push({ geometry, offset: k * columns });
+      for (let j = 0; j < columns; j++) {
         const x = edges[j];
         const shade = T.MathUtils.smoothstep(Math.abs(x), 6.8, 13);
-        pos.push(center(d) + x, grade(d) + bank(x, d), -d);
-        uv.push(x / 4, d / 4);
+        pos.push(center(d) + x, grade(d) + bank(x, d) + drift(x, d), -d);
+        uv.push(x / 3, d / 3);
         colors.push(1 - shade * 0.23, 1 - shade * 0.14, 1 - shade * 0.045);
-        const a = k * edges.length + j, b = a + edges.length;
-        if (k < 128 && j < edges.length - 1) index.push(a, a + 1, b, b, a + 1, b + 1);
+        const a = k * columns + j, b = a + columns;
+        if (k < steps && j < columns - 1) index.push(a, a + 1, b, b, a + 1, b + 1);
       }
     }
-    const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3));
     geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(uv), 2));
     geometry.setAttribute("color", new T.BufferAttribute(new Float32Array(colors), 3));
@@ -120,6 +126,63 @@ export function piste(scene, center, grade, finish) {
     part.receiveShadow = true;
     scene.add(part);
   }
+
+  // Carve each cross section once. Push the displaced snow out into two
+  // soft ridges, with the larger bank on the outside of a loaded turn.
+  let last;
+  function press(lane, d, edge, landing, air) {
+    const current = { lane, d, edge, air };
+    const prev = last;
+    last = current;
+    if (!prev || air || prev.air || d <= prev.d) return;
+    const changed = new Set();
+    for (let r = Math.floor(prev.d * perMetre) + 1; r <= d * perMetre; r++) {
+      const t = (r / perMetre - prev.d) / (d - prev.d);
+      const roll = T.MathUtils.lerp(prev.edge, edge, t), load = Math.abs(roll);
+      const path = T.MathUtils.lerp(prev.lane, lane, t);
+      for (const {geometry, offset} of rows[r]) {
+        const { position, color } = geometry.attributes;
+        // Retain only the swath that the board actually disturbed.
+        const lo = Math.ceil((path - 1.45 + 8) * 8) + outer.length;
+        const hi = Math.floor((path + 1.45 + 8) * 8) + outer.length;
+        const begin = 3 * (offset + lo), end = 3 * (offset + hi + 1);
+        if (!touched.has(geometry)) touched.set(geometry, []);
+        touched.get(geometry).push({
+          begin, position: position.array.slice(begin, end), color: color.array.slice(begin, end),
+        });
+        changed.add(geometry);
+        for (let i = lo; i <= hi; i++) {
+          const x = edges[i] - path;
+          const id = offset + i;
+          const width = 0.43 + 0.1 * landing + 0.07 * load;
+          const groove = Math.exp(-((x / width) ** 4));
+          const lip = Math.exp(-(((Math.abs(x) - width - 0.19) / 0.245) ** 2));
+          const bank = lip * (0.104 + 0.15 * landing + 0.09 * Math.sign(x) * roll);
+          const cut = groove * (0.135 + 0.085 * load + 0.12 * landing);
+          const base = position.getY(id);
+          position.setY(id, base + bank * (1 + 0.13 * Math.sin(3 * r + i)) - cut);
+          color.setXYZ(id, 1 - 0.22 * groove, 1 - 0.15 * groove, 1 - 0.06 * groove);
+        }
+      }
+    }
+    for (const geo of changed) refresh(geo);
+  }
+  function refresh(geo) {
+    geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  function clear() {
+    for (const [geo, strips] of touched) {
+      for (const {begin, position, color} of strips) {
+        geo.attributes.position.array.set(position, begin);
+        geo.attributes.color.array.set(color, begin);
+      }
+      refresh(geo);
+    }
+    last = undefined;
+    touched.clear();
+  }
+  return { press, clear };
 }
 
 // Two curved, intersecting branch layers per spruce give the crown depth.
