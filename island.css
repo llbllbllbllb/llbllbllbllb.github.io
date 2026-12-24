@@ -247,3 +247,52 @@ h2 { font-size: 19px; line-height: 1.2; margin-bottom: 6px; }
   .beast { gap: 8px; }
   .beast canvas { width: 44px; height: 44px; border-radius: 12px; }
 }
+
+#to-gate { display: block; margin: 14px auto; }
+#snow { position: absolute; inset: 0; pointer-events: none; }
+#pause { pointer-events: auto; }
+.riding .hud, .riding #markers, .riding #health, .riding .tips, .riding #talk { display: none; }
+.riding #controls { display: block; }
+.riding #scene { cursor: default; }
+.race-hud {
+  position: absolute; top: max(22px, env(safe-area-inset-top)); left: 3%; right: 3%;
+  display: grid; grid-template-columns: 1fr min(36%, 340px) 1fr; align-items: center;
+  color: #214565; font-weight: 1000; font-variant-numeric: tabular-nums;
+}
+.race-score, .race-score span, .race-progress div, .ride-tips {
+  display: flex; align-items: center; gap: 6px;
+}
+.race-score { padding: 9px 16px; font-size: 19px; gap: 16px; justify-self: start; }
+.race-score svg { width: 23px; height: 23px; }
+#hearts { gap: 3px; }
+#hearts svg { fill: #ff566c; stroke: #c52a59; stroke-width: 1.6; }
+#hearts .lost { fill: #ddd5d5; stroke: #baa9ac; }
+.race-progress { padding: 7px 20px 10px; border-radius: 22px; }
+.race-progress div { justify-content: space-between; font-size: 15px; }
+#metres { font-size: 13px; }
+progress {
+  display: block; width: 100%; height: 8px; margin-top: 4px;
+  border: 0; border-radius: 8px; overflow: hidden; appearance: none; background: #d5e6ee;
+}
+progress::-webkit-progress-bar { background: #d5e6ee; }
+progress::-webkit-progress-value { background: #14b4bf; border-radius: 8px; }
+progress::-moz-progress-bar { background: #14b4bf; }
+#pause { justify-self: end; }
+.ride-tips {
+  position: absolute; bottom: var(--floor); left: 50%; translate: -50% 0;
+  gap: 22px; padding: 12px 22px; font-size: 14px; white-space: nowrap;
+}
+#race-message {
+  position: absolute; top: 26%; left: 50%; translate: -50% 0; white-space: nowrap;
+  padding: 8px 22px; border-radius: 40px; background: #193557e6; color: white;
+  font-size: clamp(16px, 2vw, 25px); font-weight: 1000; pointer-events: none;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .ride-tips { display: none; }
+  .race-hud { top: max(12px, env(safe-area-inset-top)); grid-template-columns: auto 1fr auto; gap: 10px; }
+  .race-score { flex-direction: column; gap: 2px; padding: 5px 10px; font-size: 14px; border-radius: 20px; }
+  .race-score svg { width: 16px; height: 16px; }
+  .race-progress { padding: 8px 12px; }
+  .race-progress div, #metres { font-size: 12px; }
+  .riding #hop { background: #ffe477; }
+}

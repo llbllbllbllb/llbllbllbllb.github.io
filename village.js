@@ -5,7 +5,7 @@ import * as T from "./assets/three-r170.js?v=3";
 // shelf, joined to the next by a smooth ramp shared with the collision mesh.
 export const interval = 12,
   start = -7,
-  end = 63;
+  end = 65.35;
 const clamp = T.MathUtils.clamp;
 export const trail = (u) => -2.65 * Math.cos((u * Math.PI) / interval) + 0.52 * Math.sin(u * 0.62);
 export function grade(u) {
@@ -2309,7 +2309,7 @@ function countryside(scene) {
     boulder(summit, x, 16.24, -v, 1.8 + rnd() * 1.68);
     if (i % 2) fir(summit, x, 16.5, -v, 3.06 + rnd() * 4.08);
   }
-  for (let j = 0; j < 4; j++) rail(summit, -5 + j * 2, 65.84, -3 + j * 2, 65.84);
+  for (let j = 0; j < 2; j++) rail(summit, -5 + j * 2, 65.84, -3 + j * 2, 65.84);
   for (const s of both) {
     rail(meadow, s * 3.65, -10.78, s * 4.36, -8.12);
     rail(meadow, s * 4.36, -8.12, s * 4.86, -6.47);

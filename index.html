@@ -9,8 +9,8 @@
   <link rel="canonical" href="https://llbllbllbllb.github.io/">
   <link rel="icon" href="assets/sprout.svg">
   <link rel="preload" href="assets/nunito.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="island.css?v=6">
-  <script type="module" src="island.js?v=10"></script>
+  <link rel="stylesheet" href="island.css?v=7">
+  <script type="module" src="island.js?v=11"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -76,6 +76,27 @@
       <div id="stick" aria-hidden="true"><i></i></div>
       <button class="bubble round" id="hop" aria-label="Jump"><svg><use href="#jump"/></svg></button>
     </div>
+    <section id="snow" hidden aria-label="Crown Run snowboarding">
+      <div class="race-hud">
+        <div class="bubble race-score">
+          <span><svg class="gold"><use href="#star"/></svg><strong id="points">0</strong></span>
+          <span id="hearts" aria-label="3 lives"></span>
+        </div>
+        <div class="bubble race-progress">
+          <div><strong>Crown Run</strong><span id="metres"></span></div>
+          <progress max="1" value="0" aria-label="Course progress"></progress>
+        </div>
+        <button id="pause" class="bubble round" title="Pause (P)" aria-label="Pause snowboarding">
+          <svg viewBox="0 0 24 24"><path stroke-width="5" d="M8 5v14M16 5v14"/></svg>
+        </button>
+      </div>
+      <div id="race-message" role="status" hidden></div>
+      <div class="bubble ride-tips">
+        <span><kbd>←</kbd> <kbd>→</kbd> Steer</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span><kbd>Esc</kbd> Pause</span>
+      </div>
+    </section>
     <div id="toast" role="status" hidden></div>
     <div id="loading">Building the trail…</div>
   </main>

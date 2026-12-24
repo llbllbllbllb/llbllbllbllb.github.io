@@ -1,9 +1,11 @@
-import { makeChallenge } from "./challenge.js?v=3";
+import { makeGate } from "./summit.js?v=1";
+import { makeSnowboard } from "./snowboard.js?v=1";
+import { makeChallenge } from "./challenge.js?v=4";
 import { makeLens } from "./lens.js?v=4";
 import * as T from "./assets/three-r170.js?v=3";
-import { makePlayer, reactions } from "./scenery.js?v=7";
-import { address, building, landscape, trail, grade, start, end } from "./village.js?v=7";
-import { makeCombat } from "./combat.js?v=5";
+import { makePlayer, reactions } from "./scenery.js?v=8";
+import { address, building, landscape, trail, grade, start, end } from "./village.js?v=8";
+import { makeCombat } from "./combat.js?v=6";
 
 // Ordered by start date. The Waterloo degree overlaps both 2020 roles.
 const stops = [
@@ -89,7 +91,7 @@ let sound = null;
 let audible = false;
 let route = null;
 let destination = null;
-let nearest = null;
+let nearest = null, nearestWon = false;
 
 const reactionDuration = 2.05;
 
@@ -254,7 +256,7 @@ function instructions() {
     <p>Use WASD, the arrow keys or the joystick to move. Jump with Space or the jump button. Press E or tap Read when you’re close.</p>
     <p>Each building has its own monster. Press F or tap Spin to hit nearby monsters. Press G or tap Nova to push back a crowd. Nova recharges in ${quest.won ? 3 : 5} seconds.</p>
     <p>Dodge the marked areas or jump as the attack lands. If you run out of health, you’ll return here with full health and all your stars.</p>
-    <p>Open the trophy to see all six monsters. Defeat each kind once to earn a crown and upgrade Nova.</p>
+    <p>Open the trophy to see all six monsters. Defeat each kind once to earn a crown and upgrade Nova. Walk through the gate past Asana to snowboard.</p>
     <p>Press C or use the view button to switch between the trail and the map. Open the journal to browse every story. Stars are saved in this browser.</p>
     <label class="shake"><input id="shake" type="checkbox" ${shakeEnabled && !reduce.matches ? "checked" : ""} ${reduce.matches ? "disabled" : ""}>
       Camera shake${reduce.matches ? " (reduced motion)" : ""}</label>
@@ -282,7 +284,7 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(44, 1, 0.17, 225);
 const ray = new T.Raycaster();
 const viewButton = find("#view");
-let player, pose, reward, land, lens, renderer, combat, quest, wearCrown;
+let player, pose, ride, reward, gate, snow, land, lens, renderer, combat, quest, wearCrown;
 let stride = 0,
   elapsed = 0,
   lastFrame = 0,
@@ -312,35 +314,58 @@ function visit(stop) {
   if (Math.abs(stop.u - u) < 2.2) greet(stop);
   chime([520]);
 }
+function walkToGate() {
+  if (!quest.won) return find("#challenge").click();
+  if (combat.down) return;
+  stopWalking();
+  cameraMode(false);
+  route = { u: end, lane: 0 };
+}
+
+function returnToTrail() {
+  stopWalking();
+  scene.add(player);
+  u = end - 2.45;
+  lane = -0.6;
+  player.position.set(trail(u) + lane, grade(u), -u);
+  player.rotation.set(0, -0.28, 0);
+  jumpTime = 0;
+  lastShadowU = undefined;
+  resize();
+}
+
 function pick(event) {
-  if (!playing || panel.open) return;
+  if (!playing || panel.open || snow?.active) return;
   ray.setFromCamera(new T.Vector2((event.clientX / width) * 2 - 1, 1 - (event.clientY / height) * 2), camera);
   const hit = ray
-    .intersectObjects([...stops.map((s) => s.root), land.ground, player], true)
+    .intersectObjects([...stops.map((s) => s.root), land.ground, player, gate.root], true)
     .find((h) => h.object.visible);
   if (!hit) return;
   let root = hit.object;
   while (root.parent !== scene) root = root.parent;
+  if (root === gate.root) return walkToGate();
   if (root === player) return jump();
   if (root !== land.ground) return visit(stops.find((s) => s.root === root));
-  const goal = T.MathUtils.clamp(-hit.point.z, start, end);
+  const goal = T.MathUtils.clamp(-hit.point.z, start, quest.won ? end : end - 0.93);
   stopWalking();
   cameraMode(false);
   route = { u: goal, lane: T.MathUtils.clamp(T.MathUtils.clamp(hit.point.x, -3.89, 3.89) - trail(goal), -2, 2) };
 }
 canvas.addEventListener("click", pick);
 function jump() {
+  if (snow?.active) return snow.jump();
   if (!playing || panel.open || combat.down || jumpTime) return;
   jumpTime = 0.57;
   chime([349, 494]);
 }
 
 function attack(skill) {
-  if (playing && !panel.open && !overview) combat[skill]();
+  if (playing && !panel.open && !overview && !snow?.active) combat[skill]();
 }
 
 function interact() {
-  if (nearest) read(nearest, true);
+  if (nearest === gate) walkToGate();
+  else if (nearest) read(nearest, true);
   else toast("Walk closer to a building");
 }
 
@@ -348,6 +373,17 @@ const movementKeys = ["w", "a", "s", "d", "arrowup", "arrowleft", "arrowdown", "
 window.addEventListener("keydown", (event) => {
   if (!playing || panel.open || event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (snow?.active && !movementKeys.includes(key)) {
+    if (!event.repeat && (key === "escape" || key === "p")) {
+      event.preventDefault();
+      snow.pause();
+    }
+    if (key === " ") {
+      event.preventDefault();
+      if (!event.repeat) snow.jump();
+    }
+    return;
+  }
   if (movementKeys.includes(key)) {
     event.preventDefault();
     if (document.activeElement.tagName === "BUTTON") document.activeElement.blur();
@@ -367,7 +403,11 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
-window.addEventListener("blur", stopWalking);
+function loseFocus() {
+  stopWalking();
+  snow?.pause();
+}
+window.addEventListener("blur", loseFocus);
 talk.onclick = interact;
 find("#hop").onpointerdown = jump;
 find("#hop").onclick = jump;
@@ -422,6 +462,10 @@ function walk(dt) {
     u = T.MathUtils.clamp(u + climb * delta, start, end);
     lane = T.MathUtils.clamp(lane + turn * delta, -2.04, 2.04);
   }
+  // Funnel the last bend between the posts. Keep the solid doors impassable.
+  if (!gate.open) u = Math.min(u, end - 0.93);
+  const clearance = 2.04 - 1.04 * T.MathUtils.smoothstep(u, end - 2.7, end - 0.9);
+  lane = T.MathUtils.clamp(lane, -clearance, clearance);
   // Stay clear of the near corner of each facade on the inside of a bend.
   lane = T.MathUtils.clamp(lane, -3.89 - trail(u), 3.89 - trail(u));
   const x = trail(u) + lane;
@@ -447,11 +491,14 @@ function walk(dt) {
     if (gap > 4.3) s.armed = true;
     if (gap < 1.77 && s.armed && (!destination || destination === s)) greet(s);
   }
-  const close = stops.find((s) => Math.abs(u - s.u) < 2.5);
-  if (nearest !== close) {
+  const close = u > end - 2.85 ? gate : stops.find((s) => Math.abs(u - s.u) < 2.5);
+  if (nearest !== close || (close === gate && nearestWon !== quest.won)) {
     nearest = close;
     talk.hidden = !close;
-    if (close) talk.querySelector("span").textContent = "Read · " + (close.short || close.name);
+    if (close === gate) {
+      nearestWon = quest.won;
+      talk.querySelector("span").textContent = quest.won ? "Snowboard" : "Crown required";
+    } else if (close) talk.querySelector("span").textContent = "Read · " + (close.short || close.name);
   }
   if (destination && !route) {
     const stop = destination;
@@ -472,11 +519,13 @@ function updateView(dt) {
   const pos = player.position;
   const side = Math.cos((pi * Math.max(0, u)) / 12);
   const entryView = portrait ? 1 - T.MathUtils.smoothstep(u, -6, 0) : 0;
+  const summit = T.MathUtils.smoothstep(u, end - 7, end - 1);
   const center = new T.Vector3(
     pos.x * (portrait ? 0.61 : 0.44) - side * (portrait ? 3.68 - 2.53 * entryView : 1.03),
     grade(u) + (portrait ? 2.82 + 1.58 * entryView : 3.38),
     -u - (portrait ? 4.13 + 1.89 * entryView : 3.9),
   );
+  center.x = T.MathUtils.lerp(center.x, 0.45, summit);
   center.lerp(new T.Vector3(0, 8, -29), zoom);
   aim.lerp(center, ease);
   const mapDist = 46 / Math.tan((camera.fov * pi) / 360);
@@ -538,6 +587,13 @@ function updateView(dt) {
 }
 function render(now) {
   frame = requestAnimationFrame(render);
+  if (snow?.active) {
+    if (now - lastFrame < 15) return;
+    const dt = Math.min(0.065, (now - lastFrame) / 1000);
+    lastFrame = now;
+    snow.frame(dt);
+    return;
+  }
   const idle =
     !route &&
     !destination &&
@@ -555,6 +611,14 @@ function render(now) {
   elapsed += dt;
   if (!panel.open) walk(dt);
   if (!panel.open && !overview) quest.update(dt);
+  gate.update(quest.won, u, dt, elapsed, reduce.matches);
+  if (u >= end - 0.05 && quest.won && !quest.celebrating && gate.open && !panel.open && !overview && !combat.down) {
+    stopWalking();
+    find("#toast").hidden = true;
+    snow ??= makeSnowboard({ player, ride, reward, camera, renderer, lens, keys, analog, reduce, show, returnToTrail });
+    snow.start();
+    return;
+  }
   celebrate = Math.max(0, celebrate - dt);
   reward.visible = seen.size === stops.length;
   if (reward.visible) {
@@ -591,7 +655,7 @@ function resize() {
     s.halfWidth = s.marker.offsetWidth / 2 + 5 - (seen.has(s.model) ? 9 : 0);
   }
   lastFrame = 0;
-  updateView(1);
+  if (!snow?.active) updateView(1);
 }
 function init() {
   renderer = new T.WebGLRenderer({ canvas, alpha: false });
@@ -600,11 +664,12 @@ function init() {
   renderer.shadowMap.type = 1; // PCFShadowMap with adjustable penumbra
   lens = makeLens(renderer, camera);
   land = landscape(scene);
-  ({ player, pose, reward, wearCrown } = makePlayer(scene));
+  gate = makeGate(scene);
+  ({ player, pose, ride, reward, wearCrown } = makePlayer(scene));
   player.position.set(trail(u), 0, -u);
   player.scale.setScalar(0.83);
   player.rotation.y = -0.28;
-  quest = makeChallenge(stops, renderer, wearCrown, show, visit, toast, chime);
+  quest = makeChallenge(stops, renderer, wearCrown, show, visit, toast, chime, walkToGate);
   combat = makeCombat(scene, stops, player, chime, quest);
   for (const s of stops) {
     s.root = building(scene, s);
@@ -629,7 +694,7 @@ function init() {
   window.addEventListener("pageshow", resize);
   document.fonts.ready.then(resize);
   document.addEventListener("visibilitychange", () => {
-    stopWalking();
+    if (document.hidden) loseFocus();
     cancelAnimationFrame(frame);
     if (!document.hidden) frame = requestAnimationFrame(render);
   });

@@ -288,5 +288,23 @@ export function bunny(scene, badge, makeCrown) {
       feet[i].rotation.x = -0.37 * Math.cos(stride) * step * s + air * s * 0.46;
     }
   }
-  return { player, reward, pose, wearCrown() { crown.visible = true; bud.visible = false; } };
+  // The bindings hold both feet still. Flex the torso and reach for balance.
+  function ride(turn, air, time) {
+    pivot.rotation.set(0, 0, 0);
+    pivot.position.y = 0;
+    body.scale.set(1, 0.92 + air * 0.08, 1);
+    body.position.y = 0;
+    body.rotation.set(0.12, -0.14, -turn * 0.26);
+    head.rotation.set(-0.18, -0.23 + 0.14 * turn, 0.08 * Math.sin(time * 3));
+    scarf.rotation.set(-0.65, 0, -0.65);
+    for (let i = 0; i < 2; i++) {
+      const s = sides[i];
+      feet[i].position.set(s * 0.278, 0.189, 0.071);
+      feet[i].rotation.x = 0;
+      eyes[i].scale.y = 1;
+      ears[i].rotation.set(-0.4 + 0.09 * Math.sin(time * 7), 0, -s * 0.45 - turn * 0.18);
+      arms[i].rotation.set(-0.27, 0, s * (1.06 + air * 0.54) - turn * 0.44);
+    }
+  }
+  return { player, reward, pose, ride, wearCrown() { crown.visible = true; bud.visible = false; } };
 }

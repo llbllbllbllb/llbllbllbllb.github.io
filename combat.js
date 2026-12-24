@@ -1,7 +1,7 @@
-import { makeMove, moves } from "./moves.js?v=2";
+import { makeMove, moves } from "./moves.js?v=3";
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=7";
-import { grade, trail, start, end } from "./village.js?v=7";
+import { makeCritter, makeSpin, makeNova } from "./scenery.js?v=8";
+import { grade, trail, start, end } from "./village.js?v=8";
 
 const { clamp, smoothstep } = T.MathUtils;
 const spinDuration = 0.48, maxHP = 8;
@@ -310,6 +310,8 @@ export function makeCombat(scene, stops, player, chime, quest) {
     immune = Math.max(0, immune - dt);
     attackIn = Math.max(0, attackIn - dt);
     cooldown = Math.max(0, cooldown - dt);
+    // Keep the gate landing clear, including on the way back from a run.
+    const atGate = quest.won && -hero.z > end - 2.85;
     if (respawn) {
       respawn = Math.max(0, respawn - dt);
       countdown.textContent = "Respawning in " + Math.ceil(respawn) + "…";
@@ -321,6 +323,9 @@ export function makeCombat(scene, stops, player, chime, quest) {
         countdown.hidden = true;
         chime([523, 659, 784, 1047]);
       }
+    } else if (atGate) {
+      for (const m of mobs) if (m.root.visible) retire(m);
+      spawnIn = 1.3;
     } else {
       spawnIn -= dt;
       const slot = mobs.find((m) => !m.root.visible);

@@ -1,7 +1,7 @@
 import * as T from "./assets/three-r170.js?v=3";
-import { makeCritter } from "./scenery.js?v=7";
-import { kinds } from "./combat.js?v=5";
-import { moves } from "./moves.js?v=2";
+import { makeCritter } from "./scenery.js?v=8";
+import { kinds } from "./combat.js?v=6";
+import { moves } from "./moves.js?v=3";
 
 const saveKey = "story-trail.champions.1";
 const trophy = '<svg class="cup" aria-hidden="true"><use href="#cup"/></svg>';
@@ -47,7 +47,7 @@ function portraits(renderer, stops) {
   return photos;
 }
 
-export function makeChallenge(stops, renderer, wearCrown, show, visit, toast, chime) {
+export function makeChallenge(stops, renderer, wearCrown, show, visit, toast, chime, walkToGate) {
   const button = document.querySelector("#challenge");
   const panel = document.querySelector("#panel");
   const cleared = new Set();
@@ -78,11 +78,16 @@ export function makeChallenge(stops, renderer, wearCrown, show, visit, toast, ch
       </button>`).join("");
     show(won ? "Trail champion!" : "Monster guide", `
       <div class="prize">${trophy}<div>${won
-        ? "<strong>All six defeated!</strong> You earned the golden crown. Golden Nova recharges in 3 seconds."
-        : "<strong>" + cleared.size + " of 6 defeated.</strong> Beat each kind once to earn a golden crown and a faster Nova."}</div></div>
+        ? "<strong>All six defeated!</strong> Your crown opens the snowboard gate past Asana. Golden Nova recharges in 3 seconds."
+        : "<strong>" + cleared.size + " of 6 defeated.</strong> Beat each kind once to earn the crown, upgrade Nova and unlock snowboarding."}</div></div>
+      ${won ? '<button class="primary" id="to-gate">Walk to snowboard gate</button>' : ""}
       <p class="meta">Choose a monster to walk to its building.</p>
       ${list}
       <div class="actions"><button class="primary" id="return">Back to trail</button></div>`);
+    if (won) panel.querySelector("#to-gate").onclick = () => {
+      panel.close();
+      walkToGate();
+    };
     photos ??= portraits(renderer, stops);
     panel.querySelectorAll(".beast").forEach((row, i) => {
       const stop = stops[i];
@@ -96,6 +101,7 @@ export function makeChallenge(stops, renderer, wearCrown, show, visit, toast, ch
   button.onclick = guide;
 
   return {
+    get celebrating() { return victoryIn > 0; },
     get won() { return cleared.size === stops.length; },
     earn(model) {
       if (cleared.has(model)) return;

@@ -1,6 +1,6 @@
 import * as T from "./assets/three-r170.js?v=3";
 
-import { bunny } from "./plush.js?v=6";
+import { bunny } from "./plush.js?v=7";
 const cream = 0xfff6dc;
 const ink = 0x452c4b;
 
@@ -539,3 +539,5 @@ export function reactions(scene, stop) {
   scene.add(effect.root);
   return effect.update;
 }
+
+export { group, shape, ball, block, cylinder, ring, badge, batch, line };
